@@ -8,7 +8,7 @@ import json
 import re
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from playwright.sync_api import Error as PlaywrightError
@@ -20,6 +20,11 @@ BASE = "https://tenders.etimad.sa"
 PACE = 6.8
 JS = """async p => {const r = await fetch(p, {headers: {"X-Requested-With": "XMLHttpRequest"}, signal: AbortSignal.timeout(45000)});
 return [r.status, await r.text(), r.headers.get("retry-after") || ""]}"""
+
+
+def link_id(tid):
+    """Ids are 24 characters ("*@@**" stands for one). Some begin with a space that was lost when the list was saved."""
+    return " " * (24 - len(tid.replace("*@@**", "+"))) + tid
 
 
 class Stop(Exception):
@@ -54,6 +59,8 @@ class Site:
                     raise Stop("Etimad refuses this job")
             if status == 429:
                 time.sleep(int(wait) + 1 if re.fullmatch(r"\d+", wait) else 40 * (attempt + 1))
+            elif status == 0 and attempt:  # sent to the sign-in page, or offline: main() tells which
+                return None
             else:
                 time.sleep(20 * (attempt + 1))
                 try:
@@ -69,7 +76,13 @@ def main(minutes):
     for f in glob.glob("store/*.jsonl"):
         done |= {json.loads(x)[0] for x in open(f, encoding="utf-8")}
     queue = [x.rstrip("\n").split("\t") for x in open("store/queue.tsv", encoding="utf-8")]
-    todo = [q for q in queue if q[0] not in done]
+    skip = {}  # tenders that gave nothing while the site was fine: tried again after a week
+    try:
+        skip = dict(x.split()[::-1] for x in open("store/skip.txt", encoding="utf-8"))
+    except OSError:
+        pass
+    week = f"{datetime.now(timezone.utc) - timedelta(days=7):%Y-%m-%d}"
+    todo = [q for q in queue if q[0] not in done and skip.get(quote(q[0], safe=""), "") < week]
     print(len(todo), "tenders left", flush=True)
     if not todo:
         return
@@ -80,15 +93,19 @@ def main(minutes):
         for tid, agency in todo:
             if time.time() > stop:
                 break
-            q = quote(tid, safe="")
+            q = quote(link_id(tid), safe="")
             page = site.get("/Tender/DetailsForVisitor?STenderId=" + q)
             sow, duration = parse_details(page) if page else (None, None)
             dates = site.get("/Tender/GetTenderDatesViewComponenet?tenderIdStr=" + q) if sow or duration else None
             if dates is None:  # not stored, so a later run reads it again
                 failed += 1
                 in_a_row += 1
-                if in_a_row >= 5:
-                    raise Stop("five tenders in a row gave nothing")
+                if in_a_row >= 3 and not site.get("/Tender/AllSupplierTendersForVisitorAsync?PageSize=1&PageNumber=1"):
+                    raise Stop("Etimad does not answer")
+                if in_a_row >= 15:
+                    raise Stop("fifteen tenders in a row gave nothing")
+                with open("store/skip.txt", "a", encoding="utf-8") as f:
+                    f.write(f"{datetime.now(timezone.utc):%Y-%m-%d} {quote(tid, safe='')}\n")
                 continue
             in_a_row = 0
             with open(out, "a", encoding="utf-8") as f:

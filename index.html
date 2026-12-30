@@ -92,7 +92,8 @@ const num=n=>Math.round(n).toLocaleString('en-US'),money=n=>num(n)+' ريال';
 const short=n=>n>=1e9?(n/1e9).toFixed(2)+' مليار':n>=1e6?(n/1e6).toFixed(1)+' مليون':money(n);
 const norm=s=>String(s||'').toLowerCase().replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const day=d=>`<bdi dir="ltr">${E(String(d||'-').slice(0,10))}</bdi>`;
-const url=t=>'https://tenders.etimad.sa/Tender/DetailsForVisitor?STenderId='+encodeURIComponent(t);
+// ids are 24 characters; a leading space is lost in the saved list and the link needs it
+const url=t=>'https://tenders.etimad.sa/Tender/DetailsForVisitor?STenderId='+encodeURIComponent(t.padStart(24+t.length-t.replaceAll('*@@**','+').length));
 const STOP=new Set(norm('الانشطة انشطة أنشطه نشاط النشاط مجال مجالات قطاع موضوع مواضيع المتعلقة الخاصة تخص او و كم صرف صرفت يصرف تصرف رست رسى ترسيات ترسية الترسيات الترسية منافسات منافسة المنافسات المنافسة في على من عن سنة عام وش ايش مين هل جهة الجهة تقرير مجموع قيمة قيم فاز فازت فيه فيها فيهم اللي الي هي هو اعطني عطني ابي ابغى ابغا مورد المورد موردين الموردين شركات اكبر اكثر كل السنوات سنوات الى لعام للعام عامي بين جديد مفتوحة المفتوحة الحين حاليا اخر عندهم لهم تبع حق how much the in of for').split(' '));
 const strip=w=>w.replace(/^(وال|بال|كال|فال|لل|ال)(?=..)/,'');
 let D,A,S,store={follow:[],seen:''};
