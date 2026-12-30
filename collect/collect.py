@@ -5,6 +5,7 @@ Appends to store/<date>.jsonl: [id, agency, purpose, duration, start]. Safe to s
 Usage: python collect/collect.py [minutes]"""
 import glob
 import json
+import os
 import re
 import sys
 import time
@@ -14,7 +15,7 @@ from urllib.parse import quote
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
-from parse import parse_details, parse_start
+from parse import parse_awards, parse_details, parse_start
 
 BASE = "https://tenders.etimad.sa"
 PACE = 6.8
@@ -70,6 +71,33 @@ class Site:
         return None
 
 
+def awards(site, stop):
+    """Winners of the earlier rounds shown beside open tenders (hist.json), newest first -> store/awards/won.jsonl."""
+    path = "store/awards/won.jsonl"
+    try:
+        past = {p[2]: p[0] or "" for v in json.load(open("hist.json", encoding="utf-8")).values() for p in v[2] if not p[4]}
+    except OSError:
+        return
+    if os.path.exists(path):
+        for x in open(path, encoding="utf-8"):
+            past.pop(json.loads(x)[0], None)
+    os.makedirs("store/awards", exist_ok=True)
+    n = failed = 0
+    for tid in sorted(past, key=past.get, reverse=True):
+        if time.time() > stop or failed >= 5:
+            break
+        page = site.get("/Tender/GetAwardingResultsForVisitorViewComponenet?tenderIdStr=" + quote(link_id(tid), safe=""))
+        if page is None:
+            failed += 1
+            continue
+        failed = 0
+        won = [[" ".join(a["supplier"].split()), a["awarded_value"]] for a in parse_awards(page) if a["is_winner"]]
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps([tid, won], ensure_ascii=False, separators=(",", ":")) + "\n")
+        n += 1
+    print(n, "earlier awards read,", len(past) - n, "left", flush=True)
+
+
 def main(minutes):
     stop = time.time() + minutes * 60
     done = set()
@@ -90,6 +118,7 @@ def main(minutes):
     n = failed = in_a_row = 0
     with sync_playwright() as pw:
         site = Site(pw)
+        awards(site, stop - minutes * 12)  # at most 80% of the time; the rest goes to tender details
         for tid, agency in todo:
             if time.time() > stop:
                 break

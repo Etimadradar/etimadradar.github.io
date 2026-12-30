@@ -1,6 +1,8 @@
 """Read purpose (SOW), duration and work start from Etimad's public tender pages."""
 import re
 
+from bs4 import BeautifulSoup
+
 
 def months_of(text):
     """'1 سنة' -> (12, None); '90 يوم' -> (3, 90): days are kept to date the end exactly."""
@@ -38,3 +40,38 @@ def parse_start(html):
     text = " ".join(BeautifulSoup(html, "html.parser").get_text(" ").split())
     m = re.search(r"تاريخ بدء الأعمال\s*/\s*الخدمات\s*(\d{2})/(\d{2})/(\d{4})", text)
     return f"{m[3]}-{m[2]}-{m[1]}" if m else None
+
+
+def to_number(text):
+    if not text:
+        return None
+    digits = text.translate(str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789."))
+    digits = re.sub(r"[^\d.]", "", digits)
+    try:
+        return float(digits) if digits else None
+    except ValueError:
+        return None
+
+
+def parse_awards(html: str) -> list[dict]:
+    """Two tables: bidders (إسم المورد / قيمة العرض المالي / نتائج فحص العروض الفنية)
+    and winners (إسم المورد / قيمة العرض المالي / قيمة الترسية)."""
+    soup = BeautifulSoup(html, "html.parser")
+    out = []
+    for table in soup.find_all("table"):
+        headers = [th.get_text(" ", strip=True) for th in table.find_all("th")]
+        if not any("المورد" in h for h in headers):
+            continue
+        is_winners = any("الترسية" in h for h in headers)
+        for tr in table.select("tbody tr") or table.find_all("tr")[1:]:
+            cells = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+            if not cells:
+                continue
+            row = dict(zip(headers, cells))
+            out.append({
+                "supplier": next((v for k, v in row.items() if "المورد" in k), cells[0]),
+                "offer_value": next((to_number(v) for k, v in row.items() if "العرض المالي" in k), None),
+                "awarded_value": next((to_number(v) for k, v in row.items() if "الترسية" in k), None),
+                "is_winner": 1 if is_winners else 0,
+            })
+    return out

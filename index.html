@@ -408,7 +408,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
 $('ex').innerHTML=['أحدث الفرص','وزارة السياحة 2026','كم رست وزارة التعليم على التدريب','مورد علم','تدريب مفتوحة الحين',''].map(q=>`<button data-q="${q}">${q||'الرئيسية'}</button>`).join('');
 
 let got=0;const load=async f=>{const r=await fetch(f);if(!r.ok)throw Error(f+' '+r.status);const rd=r.body.getReader(),p=[];for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);got+=value.length;$('fresh').textContent=`جاري تحميل البيانات… ${(got/1e6).toFixed(1)} ميجا`}return JSON.parse(await new Blob(p).text())};
-Promise.all(['meta','wins','recent','cover','details','hist'].map(n=>load(n+'.json').catch(e=>{if(n==='details')return[];if(n==='hist')return null;throw e}))).then(([meta,wins,recent,cover,details,hist])=>{
+Promise.all(['meta','wins','recent','cover','details','hist','det/won'].map(n=>load(n+'.json').catch(e=>{if(n==='details')return[];if(n==='hist'||n==='det/won')return null;throw e}))).then(([meta,wins,recent,cover,details,hist,later])=>{
+  // winners of earlier rounds read after the Mac's last export
+  if(hist&&later)for(const h of Object.values(hist))for(const p of h[2])if(!p[4]&&later[p[2]]){p[4]=1;p[5]=later[p[2]]}
   // follows are saved by name so they survive a data update
   D={...meta,wins,recent,cover,details,hist,en:new Map()};for(const d of details){if(d[11])D.en.set(d[2],d[11]);if(d[12])D.en.set(d[7],d[12])}HASD=new Set([...cover,...recent].map(c=>c[0]));AK=meta.activities.map(norm);meta.activities.forEach((a,i)=>{if(AK[i]&&!ANAME.has(AK[i]))ANAME.set(AK[i],a);if(AEN[a])D.en.set(a,AEN[a])});
   $('ags').innerHTML=[...new Set(cover.map(c=>c[0]))].map(i=>`<option value="${E(meta.agencies[i])}">`).join('');(meta.agenciesEn||[]).forEach((e,i)=>e&&D.en.set(meta.agencies[i],e));A=D.agencies.map(norm);S=[...new Set(wins.map(w=>w[5]))].map(s=>[norm(s),s]);

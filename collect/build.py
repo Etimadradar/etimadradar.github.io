@@ -19,3 +19,9 @@ for i, p in enumerate(parts):
     with open(f"det/{i:02}.json", "w", encoding="utf-8") as f:
         f.write("{\n" + ",\n".join(json.dumps(k) + ":" + json.dumps(v, ensure_ascii=False, separators=(",", ":")) for k, v in sorted(p.items())) + "\n}\n")
 print(sum(map(len, parts)), "tenders,", sum(v[4] is not None for p in parts for v in p.values()), "with English purpose")
+
+won = {}
+if os.path.exists("store/awards/won.jsonl"):
+    won = dict(json.loads(x) for x in open("store/awards/won.jsonl", encoding="utf-8"))
+with open("det/won.json", "w", encoding="utf-8") as f:  # earlier rounds: tender id -> [[winner, value], ...]
+    f.write("{\n" + ",\n".join(json.dumps(k) + ":" + json.dumps(v, ensure_ascii=False, separators=(",", ":")) for k, v in sorted(won.items())) + "\n}\n")
