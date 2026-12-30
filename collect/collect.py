@@ -1,5 +1,5 @@
 """Read purpose, duration and work start of public Etimad tenders, in the order of store/queue.tsv
-(tender id <TAB> agency; open first, then training, recruitment and consulting, then 2026, then older). Two requests per tender, one every PACE seconds, so that this job and the
+(tender id <TAB> agency), after what first() puts ahead (the queue has open first, then training, recruitment and consulting, then 2026, then older). Two requests per tender, one every PACE seconds, so that this job and the
 collector on the Mac together stay inside Etimad's limit. A 429 is always waited out as Etimad states.
 Appends to store/<date>.jsonl: [id, agency, purpose, duration, start]. Safe to stop and rerun.
 Usage: python collect/collect.py [minutes]"""
@@ -98,12 +98,41 @@ def awards(site, stop):
     print(n, "earlier awards read,", len(past) - n, "left", flush=True)
 
 
+def first():
+    """What the page shows before anything else: the biggest awards of every year, open tenders, their latest earlier
+    round, then each agency's 8 biggest awards, in all years and in each year. -> [[tender id, agency], ...]"""
+    def load(name):
+        return json.load(open(name, encoding="utf-8"))
+    try:
+        names, wins, recent, hist = load("meta.json")["agencies"], load("wins.json"), load("recent.json"), load("hist.json")
+    except OSError:
+        return []
+    wins.sort(key=lambda w: -(w[6] or 0))
+    seen, place = {}, {}
+    for w in wins:
+        if w[3] in place:
+            continue
+        ranks = []
+        for key in ("all",), ("all", w[1][:4]), (w[0],), (w[0], w[1][:4]):
+            seen[key] = seen.get(key, 0) + 1
+            ranks.append(seen[key])
+        place[w[3]] = (min(ranks[:2]), min(ranks[2:]), names[w[0]])
+    today = f"{datetime.now(timezone.utc) + timedelta(hours=3):%Y-%m-%d}"
+    live = {r[3]: names[r[0]] for r in recent if r[6] >= today}
+    out = [[t, a] for t, (top, _, a) in place.items() if top <= 8] + [[t, a] for t, a in live.items()]
+    for t, (_, _, rounds) in hist.items():
+        if t in live and rounds:
+            out.append([max(rounds, key=lambda p: (p[3], p[0] or ""))[2], live[t]])
+    return out + [[t, a] for t, (_, rank, a) in sorted(place.items(), key=lambda x: x[1][1]) if rank <= 8]
+
+
 def main(minutes):
     stop = time.time() + minutes * 60
     done = set()
     for f in glob.glob("store/*.jsonl"):
         done |= {json.loads(x)[0] for x in open(f, encoding="utf-8")}
-    queue = [x.rstrip("\n").split("\t") for x in open("store/queue.tsv", encoding="utf-8")]
+    queue = first() + [x.rstrip("\n").split("\t") for x in open("store/queue.tsv", encoding="utf-8")]
+    queue = list({q[0]: q for q in queue}.values())
     skip = {}  # tenders that gave nothing while the site was fine: tried again after a week
     try:
         skip = dict(x.split()[::-1] for x in open("store/skip.txt", encoding="utf-8"))

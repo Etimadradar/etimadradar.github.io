@@ -15,6 +15,14 @@ for f in sorted(glob.glob("store/*.jsonl")):  # a later reading of the same tend
         months, days = months_of(duration)
         parts[sum(map(ord, agency)) % 64][tid] = [sow, months, days, start, en.get(sow)]
 os.makedirs("det", exist_ok=True)
+# contract durations alone, for the lists: tender id -> months, minus days when stated in days, 0 = none published
+dur = {}
+if os.path.exists("details.json"):  # read on the Mac
+    dur = {d[3]: -d[9] if d[9] and d[9] % 365 else d[8] or 0 for d in json.load(open("details.json", encoding="utf-8")) if d[7] or d[8]}
+for p in parts:
+    dur.update({k: -v[2] if v[2] and v[2] % 365 else v[1] or 0 for k, v in p.items()})
+with open("det/dur.json", "w", encoding="utf-8") as f:
+    f.write("{\n" + ",\n".join(json.dumps(k) + ":" + json.dumps(v) for k, v in sorted(dur.items())) + "\n}\n")
 for i, p in enumerate(parts):
     with open(f"det/{i:02}.json", "w", encoding="utf-8") as f:
         f.write("{\n" + ",\n".join(json.dumps(k) + ":" + json.dumps(v, ensure_ascii=False, separators=(",", ":")) for k, v in sorted(p.items())) + "\n}\n")
