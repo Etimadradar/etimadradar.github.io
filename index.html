@@ -45,7 +45,7 @@ section{background:#fff;border:1px solid var(--line);border-radius:4px 40px 4px 
 input[type=checkbox]{flex:none;width:20px;height:20px;padding:0;accent-color:var(--vio);margin-inline-start:4px}header .pan .row button{color:var(--deep);border-color:var(--lil)}header .pan .row button:hover{background:var(--soft)}header .pan .row .main{background:var(--vio);color:#fff}header .pan .row .main:hover{background:#6440ab}
 .ot{margin-top:18px}.ot p{margin:0 0 8px}.kp .ot button{background:#fff;color:var(--deep);padding:8px 18px;border-radius:4px 18px 4px 4px;text-align:start;line-height:1.45}.kp .ot button:hover{background:var(--soft)}.ot b{display:block;color:var(--vio);font-size:20px}.ot small{display:block;color:var(--dim)}
 .cv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;background:var(--soft)}.cv b{font-size:22px;color:var(--vio)}.cv i{display:block;height:14px;background:#fff;border:1px solid var(--lil)}.cv i i{height:100%;border:0;background:var(--vio)}.cv p{grid-column:1/-1;margin:0;font-size:15px}
-.yr{display:flex;gap:10px;align-items:flex-end;height:230px;direction:ltr}.yr div{flex:1;text-align:center;font-size:14px;line-height:1.35}.yr i{display:block;background:var(--lil);margin:4px auto;width:min(56px,80%);min-height:2px}.yr div:last-child i{background:var(--vio)}.yr b{color:var(--deep);display:block}
+.yr{display:flex;gap:10px;align-items:flex-end;height:230px;direction:ltr}.yr div{flex:1;text-align:center;font-size:14px;line-height:1.35}.yr i{display:block;background:var(--lil);margin:4px auto;width:min(56px,80%);min-height:2px}.yr i.on{background:var(--vio)}.yr button{min-height:32px;padding:0 8px;font-weight:700;border-color:transparent;text-decoration:underline;text-decoration-color:var(--lil);text-underline-offset:4px}.yr b{color:var(--deep);display:block}
 .big{font-size:clamp(32px,7vw,56px);font-weight:700;line-height:1.15;color:var(--vio)}
 .dim{color:var(--dim);font-size:15px}header .dim{color:#c9b8e2}
 .tools{border-top:1px solid var(--line)}#say{margin:8px 0 0}#say:empty{display:none}
@@ -117,8 +117,9 @@ const parse=(q,no)=>{let ws=norm(q).split(' ').filter(Boolean),fresh=ws.some(w=>
   const sup=ws.findIndex(w=>['مورد','المورد'].includes(w));
   if(sup>=0){r.supplier=ws.slice(sup+1).filter(w=>!['في','من','الي'].includes(w)).join(' ');if(r.supplier)return r}
   const a=span(ws,A),s=span(ws,S.map(x=>x[0]));
-  if(a&&!no&&!A.includes(a.t)&&!/^(وزاره|هييه|هيئه|صندوق|جامعه|اماره|امانه|بلديه|مركز|مؤسسه|الهيئه|المؤسسه|بنك|شركه)/.test(a.t)&&!A.some((n,i)=>HASD.has(i)&&(' '+n+' ').includes(' '+a.t+' ')))return parse(q,1);
-  if(a&&!no&&(!s||a.n>=s.n)){r.agency=a.t;ws.splice(a.i,a.n)}else if(s){r.supplier=s.t;ws.splice(s.i,s.n)}
+  if(a&&!no&&!(s&&s.n>=a.n)&&!A.includes(a.t)&&!/^(وزاره|هييه|هيئه|صندوق|جامعه|اماره|امانه|بلديه|مركز|مؤسسه|الهيئه|المؤسسه|بنك|شركه)/.test(a.t)&&!A.some((n,i)=>HASD.has(i)&&(' '+n+' ').includes(' '+a.t+' ')))return parse(q,1);
+  const bare=a&&s&&!A.some((n,i)=>HASD.has(i)&&(' '+n+' ').includes(' '+a.t+' '));
+  if(a&&!no&&!bare&&(!s||a.n>=s.n)){r.agency=a.t;ws.splice(a.i,a.n)}else if(s){r.supplier=s.t;ws.splice(s.i,s.n)}
   const raw=new Map(q.split(/\s+/).map(w=>[strip(norm(w)),w.replace(/[^\p{L}\p{N}]+/gu,'').replace(/^(وال|بال|كال|فال|لل|ال)(?=..)/,'')]));
   r.alts=[[]];for(const w of ws){if(/^(و|او)$/.test(w)||/^(وال|ولل)(?=..)/.test(w))r.alts.push([]);if(!STOP.has(w)&&!STOP.has(strip(w))){const t=strip(w.replace(/^ولل/,'لل'));if(t.length>1)r.alts[r.alts.length-1].push(t)}}
   r.alts=r.alts.filter(a=>a.length);r.words=r.alts.flat();r.say=()=>r.alts.map(a=>a.map(w=>raw.get(w)||w).join(' ')).join(' أو ');return r};
@@ -175,23 +176,35 @@ const facts=(wins,open)=>{const total=wins.reduce((a,w)=>a+(w[6]||0),0),tn=new S
   return{total,tn,avg:tn?total/tn:0,max:wins[0],sup:new Set(wins.map(w=>w[5])).size,ag:new Set(wins.map(w=>w[0])).size,soon:open.filter(t=>days(t)<=7).length}};
 const HN='تاريخ الفرصة مطابقة منا بين اسمها وأسماء منافسات نفس الجهة المترسية من 2020، واعتماد ما يربط بينها. افتح الرابط وتأكد. المنافسات اللي انلغت ما تطلع في القائمة.';
 const BTN=()=>`${DL?'<button class="main" data-x="xlsx">تحميل Excel (English)</button><button class="main" data-x="pdf">تحميل PDF عربي</button><button class="main" data-x="pdfen">تحميل PDF English</button>':''}<button${DL?'':' class="main"'} data-x="copy">نسخ الجدول لـ Excel</button><button data-x="text">نسخ ملخص للإرسال</button>`;
-const show=q=>{let r=parse(q),blank=!norm(q)||(r.years.length&&!r.agency&&!r.supplier&&!r.words.length);if(picks.size)blank=false;if(!norm(q)&&blank)r.years=[YEARS()[0]];const Y=r.years,inY=d=>!Y.length||Y.includes(String(d).slice(0,4)),yl=Y.length>1?Y[0]+'-'+Y[Y.length-1]:Y[0]||'';
+// winners by name: the words in order, else all of them in any order ("سواعد للاعمال" = شركة سواعد لخدمات الأعمال), else the closest names
+const COM=new Set(['شركه','موسسه','مؤسسه','شخص','واحد','محدوده','محدود','سعوديه','مساهمه','مقفله','و']);
+const toks=n=>norm(n).split(' ').map(strip).filter(w=>!COM.has(w));
+let FT=null;const firms=ws=>{FT??=(()=>{const m=new Map(),df=new Map();for(const w of D.wins){const o=m.get(w[5]);if(o)o.k++;else{const t=new Set(toks(w[5]));m.set(w[5],{t,k:1,s:' '+norm(w[5])+' '});for(const x of t)df.set(x,(df.get(x)||0)+1)}}return{m,df}})();
+  const by=l=>l.sort((a,b)=>b[1]-a[1]),all=[...FT.m],q=' '+ws.join(' ')+' ',exact=all.filter(([,o])=>o.s.includes(q)).map(([n,o])=>[n,o.k]);if(exact.length)return{l:by(exact),q:1};
+  const T=toks(ws.join(' '));if(!T.length)return{l:[]};const every=all.filter(([,o])=>T.every(x=>o.t.has(x))).map(([n,o])=>[n,o.k]);if(every.length)return{l:by(every),q:1};
+  const wt=x=>Math.log(1+all.length/(1+(FT.df.get(x)||0))),sc=T.length>1?all.map(([n,o])=>[n,o.k,T.reduce((a,x)=>a+(o.t.has(x)?wt(x):0),0)]).filter(x=>x[2]>5).sort((a,b)=>b[2]-a[2]||b[1]-a[1]):[];return{l:sc.slice(0,6),near:1}};
+const show=q=>{let r=parse(q),firm=[];
+  const setSup=(raw,f)=>{r.supplier=raw.join(' ');r.names=new Set(f.l.map(x=>x[0]));r.words=[];r.alts=[]};
+  if(r.supplier){const f=firms(r.supplier.split(' '));if(f.q)r.names=new Set(f.l.map(x=>x[0]));else firm=f.l}
+  else if(!r.agency&&r.words?.length&&!r.fresh&&!r.open&&!r.act){const raw=norm(q).split(' ').filter(w=>!YR.test(w)&&!STOP.has(w)&&!/^(شركه|مؤسسه|موسسه)$/.test(w)),f=raw.length?firms(raw):{l:[]},topic=t=>r.alts.some(a=>a.every(x=>has(t.n??=norm(t[2]+' '+D.activities[t[4]]),x)));
+    if(f.l.length&&(D.wins.some(topic)||D.recent.some(topic)||picks.size))firm=f.q&&!raw.every(w=>TOPIC[strip(w)])?f.l:[];else if(f.q)setSup(raw,f);else firm=f.l}
+  let blank=!norm(q)||(r.years.length&&!r.agency&&!r.supplier&&!r.words.length);if(picks.size)blank=false;if(!norm(q)&&blank)r.years=[YEARS()[0]];const Y=r.years,inY=d=>!Y.length||Y.includes(String(d).slice(0,4)),yl=Y.length>1?Y[0]+'-'+Y[Y.length-1]:Y[0]||'';
   const ids=new Set();if(r.agency)A.forEach((n,i)=>{if((' '+n+' ').includes(' '+r.agency+' '))ids.add(i)});
   const hit=t=>(!r.agency||ids.has(t[0]))&&(!r.words?.length||(t.n??=norm(t[2]+' '+D.activities[t[4]]),r.alts.some(a=>a.every(w=>has(r.act?AK[t[4]]:t.n,w)))))&&(!picks.size||picks.has(AK[t[4]]));
-  const find=()=>D.wins.filter(w=>hit(w)&&(!r.supplier||(' '+(w.s??=norm(w[5]))+' ').includes(' '+r.supplier+' '))).sort((a,b)=>(b[6]||0)-(a[6]||0));let ever=find(),loose='';
+  const find=()=>D.wins.filter(w=>hit(w)&&(!r.supplier||(r.names?r.names.has(w[5]):(' '+(w.s??=norm(w[5]))+' ').includes(' '+r.supplier+' ')))).sort((a,b)=>(b[6]||0)-(a[6]||0));let ever=find(),loose='';
   if(!ever.length&&r.words?.length>r.alts?.length&&!D.recent.some(t=>t[6].slice(0,10)>=today&&hit(t))){const was=r.alts,s=r.say();r.alts=r.words.map(w=>[w]);ever=find();if(ever.length||D.recent.some(t=>t[6].slice(0,10)>=today&&hit(t)))loose=s;else r.alts=was}
   const F=r.fresh&&!r.supplier,wins=F?[]:ever.filter(w=>inY(w[1]));
   const open=r.supplier?[]:D.recent.filter(t=>t[6].slice(0,10)>=today&&hit(t)&&(!F||inY(t[1])));
   const f=facts(wins,open),{total,tn}=f,c=[0,0],byY={};
   for(const[a,y,n,k]of F?[]:D.cover)if(!r.agency||ids.has(a)){const z=byY[y]??=[0,0];z[0]+=n;z[1]+=k;if(inY(y)){c[0]+=n;c[1]+=k}}
   const one=[...ids].find(i=>A[i]===r.agency),sn=r.supplier?new Set(wins.map(w=>w[5])):[];
-  const name=[r.agency&&(one!=null||ids.size===1?D.agencies[one??[...ids][0]]+(ids.size>1?' والحسابات المشابهة لاسمها':''):`كل الجهات اللي في اسمها «${r.agency}»`),r.supplier&&'المورد: '+r.supplier,r.words?.length&&(r.act?'أنشطة فيها: ':'الموضوع: ')+r.say(),picks.size&&(picks.size>1?'الأنشطة: ':'النشاط: ')+pickNames(3)].filter(Boolean).join(' · ')||'كل الجهات';
+  const name=[r.agency&&(one!=null||ids.size===1?D.agencies[one??[...ids][0]]+(ids.size>1?' والحسابات المشابهة لاسمها':''):`كل الجهات اللي في اسمها «${r.agency}»`),r.supplier&&'المورد: '+(r.names?.size===1?[...r.names][0]:r.supplier),r.words?.length&&(r.act?'أنشطة فيها: ':'الموضوع: ')+r.say(),picks.size&&(picks.size>1?'الأنشطة: ':'النشاط: ')+pickNames(3)].filter(Boolean).join(' · ')||'كل الجهات';
   const what=F?'أحدث الفرص · '+name+(yl?' · '+yl:''):name+' · '+(yl||'كل السنوات');
   cur={what,fresh:F,...f,c,wins,open,supplier:!!r.supplier,en:[F&&'Latest Opportunities',r.agency&&(D.agencies[one??(ids.size===1?[...ids][0]:-1)]||r.agency),r.supplier&&'Supplier: '+r.supplier,r.alts?.map(a=>a.map(w=>TOPIC[w]||w).join(' ')).join(' or '),picks.size&&[...picks].map(k=>ANAME.get(k)),yl].filter(Boolean),
     // every tender the form lists: awarded, open or waiting for an award
     more:r.supplier||F?[]:[...D.recent,...D.details].filter(t=>inY(t[1])&&hit(t))};light(r.supplier||blank?null:hit,r.supplier||blank?'الآن':'لهذا البحث');
   const base=norm(q).split(' ').filter(w=>!YR.test(w)).join(' '),last1=base.split(' ').filter(w=>!STOP.has(w)).join(' ');
-  const hint=!r.agency&&!r.supplier&&last1?A.map((n,i)=>[n,i]).filter(x=>last1.split(' ').map(strip).every(w=>x[0].includes(w))).slice(0,6):[];
+  const hint=!r.agency&&!r.supplier&&last1?A.map((n,i)=>[n,i]).filter(x=>HASD.has(x[1])&&last1.split(' ').map(strip).every(w=>x[0].includes(w))).slice(0,6):[];
   const nowY=!!r.agency&&(!Y.length||Y.some(y=>y>=YEARS()[0]||y===today.slice(0,4)));const openS=open.length?list('open',blank||nowY?'أحدث الفرص':'فرص مفتوحة للتقديم',open,oppLi,6,'fresh6'):'',accts=[...ids],pc=c[0]?c[1]/c[0]*100:0;
   const fol=new Set(store.follow),mine=blank?D.recent.filter(t=>fol.has(t[0])):[];
   // totals of the same search in every year, so an empty year points to the ones with results
@@ -207,9 +220,11 @@ const show=q=>{let r=parse(q),blank=!norm(q)||(r.years.length&&!r.agency&&!r.sup
     (oth.length?`<div class="ot"><p>النتائج موجودة في سنوات ثانية، اضغط السنة:</p><div class="row">${oth.slice(0,5).map(y=>`<button data-q="${E(base+' '+y)}"><b>${y}</b>${yt[y].v?short(yt[y].v):'القيمة غير معلنة'}<small>${cnt(yt[y].s.size)}</small></button>`).join('')}</div></div>`:!yl||ever.length||left>0||!c[0]?'':`<div>ولا فيه ترسيات لهذا البحث في أي سنة عندنا.</div>`);
   const near=!tn&&r.agency&&topic?group(D.wins.filter(w=>ids.has(w[0])&&(inY(w[1])||oth.length)).map(w=>[AK[w[4]],1]),8):[];
   const kpi=(v,l,x='')=>`<div><b>${v}</b><span>${l}</span>${x}</div>`;
-  const ys=Y.length===1?[]:Object.keys(byY).filter(y=>/^20/.test(y)&&inY(y)).sort().slice(-6).map(y=>[y,wins.reduce((a,w)=>a+(w[1]?.startsWith(y)?w[6]||0:0),0),byY[y]]),ym=Math.max(1,...ys.map(y=>y[1]));
+  const one1=Y.length===1&&!blank,ys=Y.length===1&&blank?[]:Object.keys(byY).filter(y=>/^20/.test(y)&&(one1||inY(y))).sort().slice(one1?-7:-6).map(y=>[y,(one1?ever:wins).reduce((a,w)=>a+(w[1]?.startsWith(y)?w[6]||0:0),0),byY[y]]),ym=Math.max(1,...ys.map(y=>y[1]));
+  const CH=()=>`<div class="yr">${ys.map(([y,v,k])=>`<div><b>${v?short(v).replace(' ريال',''):'0'}</b><i ${one1?y===yl?'class="on"':'':y===ys[ys.length-1][0]?'class="on"':''} style="height:${v/ym*130}px"></i><button data-q="${E(base+' '+y)}">${y}</button><bdi dir="ltr">${(k[1]/k[0]*100).toFixed(0)}%</bdi></div>`).join('')}</div><p class="dim">النسبة تحت كل سنة هي كم انقرأ من منافساتها، فالسنوات الناقصة قيمها الحقيقية أعلى.</p>`;
   m.innerHTML=(hint.length?`<section><h2>تقصد جهة معينة؟</h2><div class="row">${hint.map(([,i])=>`<button data-q="${E(D.agencies[i]+(yl?' '+yl:''))}">${E(D.agencies[i])}</button>`).join('')}</div></section>`:'')+
-  `<section class="sum"><div class="kp"><div class="hd"><h2>${E(name)}</h2><div class="row">${[...(Y.length>1?[yl]:[]),...YEARS().slice(0,3),''].map(y=>`<button data-q="${E((base+' '+(y||(base?'':'كل السنوات'))).trim())}" aria-pressed="${yl===y}"><bdi dir="ltr">${y||'كل السنوات'}</bdi>${blank||!y||y===yl&&Y.length>1?'':` <small>(${num(yt[y]?.s.size||0)})</small>`}</button>`).join('')}</div></div>
+  (firm.length&&!F?`<section><h2>${firm[0].length>2?'ما لقينا هذا الاسم بالضبط. تقصد وحدة من هذي الشركات؟':'تقصد شركة؟'}</h2><div class="row">${firm[0].length>2?'':`<button data-q="${E('مورد '+last1+(yl?' '+yl:''))}">كل الشركات اللي في اسمها «${E(last1)}»</button>`}${firm.slice(0,5).map(([n,k])=>`<button data-q="${E('مورد '+n)}">${E(n)} <small>(${num(k)})</small></button>`).join('')}</div></section>`:'')+
+  `<section class="sum"><div class="kp"><div class="hd"><h2>${E(name)}</h2><div class="row">${[...(Y.length>1?[yl]:[]),...(blank?YEARS().slice(0,3):YEARS().filter((y,i)=>i<3||yt[y])),''].map(y=>`<button data-q="${E((base+' '+(y||(base?'':'كل السنوات'))).trim())}" aria-pressed="${yl===y}"><bdi dir="ltr">${y||'كل السنوات'}</bdi>${blank||!y||y===yl&&Y.length>1?'':` <small>(${num(yt[y]?.s.size||0)})</small>`}</button>`).join('')}</div></div>
   ${tn?`<div class="big"${total?'':' style="font-size:28px"'}>${total?num(total)+' <small>ريال</small>':'فيه ترسيات، لكن قيمها غير معلنة'}</div><div>مجموع قيم الترسية المعلنة${yl?` لمنافسات <bdi dir="ltr">${yl}</bdi>`:''}</div>`:none}
   ${near.length?`<div class="ot"><p>أنشطة ${ids.size>1?'هذه الجهات':'هذه الجهة'} في اعتماد، اضغط أي نشاط:</p><div class="row">${near.map(([k,n])=>`<button data-act="${E(k)}">${E(ANAME.get(k))}<small>${cnt(n)}</small></button>`).join('')}</div></div>`:''}${loose?`<p>ما فيه منافسة تجمع كل كلمات «${E(loose)}»، فعرضنا اللي فيها أي كلمة منها.</p>`:''}
   <div class="kg">${tn?kpi(num(tn),'منافسة بقيمة ترسية')+kpi(short(f.avg),'متوسط قيمة المنافسة')+(r.supplier?kpi(num(f.ag),'جهة رسّت عليه'):kpi(num(f.sup),'مورد فائز'))+kpi(short(f.max[6]||0),'أكبر ترسية',`<a href="${E(url(f.max[3]))}" target="_blank" rel="noopener">${E(f.max[2])}</a>`):''}${r.supplier?'':kpi(num(open.length),'مفتوحة للتقديم الآن')+kpi(num(f.soon),'منها تقفل خلال 7 أيام')}</div></div>
@@ -219,7 +234,8 @@ const show=q=>{let r=parse(q),blank=!norm(q)||(r.years.length&&!r.agency&&!r.sup
   ${accts.length?`<div class="tools"><details ${accts.length<4?'open':''}><summary>${accts.length>1?`يشمل ${num(accts.length)} حسابات في اعتماد`:'متابعة الجهة'}</summary><div class="row" style="margin-top:10px">${accts.map(i=>`<button data-f="${i}">${store.follow.includes(i)?'إلغاء متابعة':'متابعة'} ${E(D.agencies[i])}</button>`).join('')}</div></details></div>`:''}</section>`+
   (mine.length||blank&&fol.size?`<section><h2>الجهات اللي تتابعها</h2><div class="row">${store.follow.map(i=>`<button data-q="${E(D.agencies[i])}">${E(D.agencies[i])}</button>`).join('')}</div></section>`+list('mine','منافسات جهاتك، الأحدث أول',mine,recLi):'')+
   (r.open||blank||nowY||!tn?openS:'')+
-  (wins.length?`<div class="two">${ys.filter(y=>y[1]).length>1?`<section><h2>قيم الترسية حسب سنة الطرح</h2><div class="yr">${ys.map(([y,v,k])=>`<div><b>${v?short(v).replace(' ريال',''):'0'}</b><i style="height:${v/ym*130}px"></i><b>${y}</b><bdi dir="ltr">${(k[1]/k[0]*100).toFixed(0)}%</bdi></div>`).join('')}</div><p class="dim">النسبة تحت كل سنة هي كم انقرأ من منافساتها، فالسنوات الناقصة قيمها الحقيقية أعلى.</p></section>`:''}${r.supplier?'':bars('أكبر الموردين',wins.map(w=>[w[5],w[6]]),total)}${r.supplier||ids.size!==1?bars('أعلى الجهات ترسية',wins.map(w=>[D.agencies[w[0]],w[6]]),total):''}${bars('حسب النشاط',wins.map(w=>[D.activities[w[4]],w[6]]),total)}</div>`+list('wins','أكبر الترسيات',wins,winLi,blank?5:8):'')+
+  (!wins.length&&ys.filter(y=>y[1]).length>1&&one1?`<section><h2>قيم الترسية في السنوات الثانية</h2>${CH()}</section>`:'')+
+  (wins.length?`<div class="two">${ys.filter(y=>y[1]).length>1?`<section><h2>قيم الترسية حسب سنة الطرح</h2>${CH()}</section>`:''}${r.supplier?'':bars('أكبر الموردين',wins.map(w=>[w[5],w[6]]),total)}${r.supplier||ids.size!==1?bars('أعلى الجهات ترسية',wins.map(w=>[D.agencies[w[0]],w[6]]),total):''}${bars('حسب النشاط',wins.map(w=>[D.activities[w[4]],w[6]]),total)}</div>`+list('wins','أكبر الترسيات',wins,winLi,blank?5:8):'')+
   (r.open||blank||nowY||!tn?'':openS)+(blank?`<p class="dim">آخر قراءة للمنافسات المفتوحة: <bdi dir="ltr">${E(D.openUpdated.slice(0,16))}</bdi></p>`:'')+
   (!wins.length&&!open.length?'<section><h2>ما لقينا نتائج</h2><p>جرّب كلمة أقصر، أو شيل السنة، أو اكتب اسم الجهة كما هو في اعتماد.</p></section>':'')};
 
