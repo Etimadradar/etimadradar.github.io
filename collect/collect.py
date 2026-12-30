@@ -38,11 +38,11 @@ class Site:
     def get(self, path):
         for attempt in range(4):
             time.sleep(max(0, self.last + PACE - time.time()))
+            self.last = time.time()  # from start to start: never more than one request per PACE seconds
             try:
                 status, body, wait = self.page.evaluate(JS, path)
             except PlaywrightError as e:
                 status, body, wait = 0, str(e), ""
-            self.last = time.time()
             blocked = "Request Rejected" in body or "bobcmn" in body
             if status == 200 and not blocked:
                 self.bad = 0
