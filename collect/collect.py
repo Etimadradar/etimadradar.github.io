@@ -1,5 +1,5 @@
 """Read purpose, duration and work start of public Etimad tenders, in the order of store/queue.tsv
-(tender id <TAB> agency). Two requests per tender, one every PACE seconds, so that this job and the
+(tender id <TAB> agency; open first, then training, recruitment and consulting, then 2026, then older). Two requests per tender, one every PACE seconds, so that this job and the
 collector on the Mac together stay inside Etimad's limit. A 429 is always waited out as Etimad states.
 Appends to store/<date>.jsonl: [id, agency, purpose, duration, start]. Safe to stop and rerun.
 Usage: python collect/collect.py [minutes]"""
