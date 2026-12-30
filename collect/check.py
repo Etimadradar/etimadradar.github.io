@@ -8,7 +8,8 @@ q = quote("x5rmKv2iHex5IAH6aLUC8Q==", safe="")
 with sync_playwright() as pw:
     b = pw.chromium.launch()
     page = b.new_page(locale="ar-SA")
-    r = page.goto("https://tenders.etimad.sa/Tender/AllTendersForVisitor", wait_until="networkidle", timeout=90_000)
+    r = page.goto("https://tenders.etimad.sa/Tender/AllTendersForVisitor", wait_until="commit", timeout=60_000)
+    page.wait_for_timeout(20_000)
     print("start", r.status, page.title())
     for path in ("/Tender/AllSupplierTendersForVisitorAsync?PageSize=24&PageNumber=1&TenderCategory=2",
                  "/Tender/DetailsForVisitor?STenderId=" + q, "/Tender/GetTenderDatesViewComponenet?tenderIdStr=" + q):
