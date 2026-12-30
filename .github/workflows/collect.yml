@@ -28,11 +28,13 @@ jobs:
           for round in 1 2 3 4 5 6; do
             git pull -q --rebase || true
             python collect/collect.py 50 || code=$?
-            python collect/build.py
-            git add store det
+            git add store
             if ! git diff --cached --quiet; then
               git commit -qm "Update tender details"
-              ok=; for try in 1 2 3; do git pull -q --rebase && git push -q && ok=1 && break; sleep 10; done
+              # det/ is built here only, after taking in other pushes, so the two never conflict
+              ok=; for try in 1 2 3; do
+                git pull -q --rebase && python collect/build.py && git add det && git commit -q --amend --no-edit && git push -q && ok=1 && break; sleep 10
+              done
               [ -n "$ok" ] || exit 1
               gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status || true
             else
