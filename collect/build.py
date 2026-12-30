@@ -1,0 +1,21 @@
+"""store/*.jsonl -> det/00.json .. det/63.json, which the page loads for the agencies in a result.
+The file number is the sum of the agency name's character codes modulo 64 (same rule in index.html).
+Row: tender id -> [purpose, months, days, start, purpose in English]"""
+import glob
+import json
+import os
+
+from parse import months_of
+
+en = json.load(open("store/sow_en.json", encoding="utf-8")) if os.path.exists("store/sow_en.json") else {}
+parts = [{} for _ in range(64)]
+for f in sorted(glob.glob("store/*.jsonl")):  # a later reading of the same tender wins
+    for line in open(f, encoding="utf-8"):
+        tid, agency, sow, duration, start = json.loads(line)
+        months, days = months_of(duration)
+        parts[sum(map(ord, agency)) % 64][tid] = [sow, months, days, start, en.get(sow)]
+os.makedirs("det", exist_ok=True)
+for i, p in enumerate(parts):
+    with open(f"det/{i:02}.json", "w", encoding="utf-8") as f:
+        f.write("{\n" + ",\n".join(json.dumps(k) + ":" + json.dumps(v, ensure_ascii=False, separators=(",", ":")) for k, v in sorted(p.items())) + "\n}\n")
+print(sum(map(len, parts)), "tenders,", sum(v[4] is not None for p in parts for v in p.values()), "with English purpose")

@@ -242,10 +242,16 @@ const english=async say=>{await loadEn().catch(e=>console.warn(e));const rows=fo
         b.forEach((t,i)=>{const e=o?.[i];if(typeof e==='string'&&e.trim()&&!AR.test(e))mine[t]=e.trim()})}catch(e){stop=1;console.warn(e?.code||e)}done+=b.length}};
     await Promise.all([work(),work(),work()]);try{localStorage.setItem('etimad-en',JSON.stringify(mine))}catch{}}
   const no=new Set([...need].filter(t=>!mine[t]));return rows.filter(r=>[D.agencies[r.ag],r.title,r.sow].some(t=>no.has(t))).length};
+// purpose, dates and duration come in 64 files, by agency name (same rule in collect/build.py)
+const DET=new Map(),part=n=>[...n].reduce((a,c)=>a+c.codePointAt(0),0)%64;
+const loadDet=async say=>{const need=new Set([...cur.wins,...cur.open,...cur.more].map(t=>part(D.agencies[t[0]]))),todo=[...need].filter(i=>!DET.has(i));let n=0;
+  const work=async()=>{for(let i;(i=todo.pop())!=null;){try{const q=await fetch(`det/${String(i).padStart(2,'0')}.json`);if(!q.ok)throw Error('det '+q.status);const o=await q.json();DET.set(i,o);for(const k in o){const v=o[k];if(v[0]&&v[4])D.en.set(v[0],v[4])}}catch(e){console.warn(e)}if(++n%8===0)say?.('جاري تحميل تفاصيل المنافسات…')}};
+  await Promise.all([work(),work(),work(),work()])};
+const detOf=r=>{const v=DET.get(part(D.agencies[r.ag]))?.[r.id],d=D.det.get(r.id);return v?[v[0],v[1],v[2],v[3],d]:[d?.[7],d?.[8],d?.[9],d?.[10],d]};
 const formRows=()=>{D.det??=new Map(D.details.map(d=>[d[3],d]));const g=new Map(),at=t=>{let r=g.get(t[3]);if(!r)g.set(t[3],r={ag:t[0],pub:t[1]||'',title:t[2],id:t[3],act:t[4],sup:[],size:null});return r};
   for(const w of cur.wins){const r=at(w);if(w[5]&&!r.sup.includes(w[5]))r.sup.push(w[5]);if(w[6]!=null)r.size=(r.size||0)+w[6]}
   for(const t of[...cur.open,...cur.more]){const r=at(t);if(t.length===8&&t[6].slice(0,10)>=today){r.open=1;r.dl=t[6].slice(0,10)}}
-  for(const r of g.values()){const d=D.det.get(r.id);r.sow=d?.[7]||'';r.mon=d?.[8]??'';r.days=d?.[9];r.start=d?.[10]||'';r.date=r.start;r.who2=r.sup.map(n=>co(n)?`${n} | ${co(n)}`:n).join(' ; ');r.who=r.sup.join(' ؛ ')||(r.open?'Active':d?d[6]?'Awarded - company not available yet':'Under evaluation':'Closed - no result yet');
+  for(const r of g.values()){const[a,b,e,f,d]=detOf(r);r.sow=a||'';r.mon=b??'';r.days=e;r.start=f||'';r.date=r.start;r.who2=r.sup.map(n=>co(n)?`${n} | ${co(n)}`:n).join(' ; ');r.who=r.sup.join(' ؛ ')||(r.open?'Active':d?d[6]?'Awarded - company not available yet':'Under evaluation':'Closed - no result yet');
     r.end=r.start&&r.mon!==''?(r.days?ser(r.start)+r.days:edate(r.start,Math.trunc(r.mon)))-1:'';r.cat=catOf(r.title,D.activities[r.act])}
   return[...g.values()].sort((a,b)=>(b.start||b.pub)<(a.start||a.pub)?-1:1)};
 const formSheets=(en=1)=>{const rows=formRows(),t=en?full:x=>x,g=new Map();for(const r of rows)(g.get(r.ag)||g.set(r.ag,[]).get(r.ag)).push(r);
@@ -344,9 +350,9 @@ const copyRich=async(text,html)=>{let ok=0;const on=e=>{e.clipboardData.setData(
   document.addEventListener('copy',on);try{ok=document.execCommand('copy')&&ok}catch{ok=0}finally{document.removeEventListener('copy',on)}
   if(!ok)await navigator.clipboard.writeText(text)};
 const exp=async(k,b)=>{const say=t=>{const s=$('say');if(s)s.textContent=t};
-  try{if(k==='copy'){await loadEn().catch(()=>{});const t=formTsv();await copyRich(t.map(r=>r.map(cell).join('\t')).join('\n'),formHtml(t));say(`تم نسخ ${num(t.length-1)} صف بنفس شكل الفورم. ${matchMedia('(pointer:coarse)').matches?'افتح ملف Excel فاضي والصقه في أول خلية.':'افتح ملف Excel فاضي، اضغط أول خلية، ثم Ctrl+V.'}`)}
+  try{if(k==='copy'){await Promise.all([loadDet(),loadEn().catch(()=>{})]);const t=formTsv();await copyRich(t.map(r=>r.map(cell).join('\t')).join('\n'),formHtml(t));say(`تم نسخ ${num(t.length-1)} صف بنفس شكل الفورم. ${matchMedia('(pointer:coarse)').matches?'افتح ملف Excel فاضي والصقه في أول خلية.':'افتح ملف Excel فاضي، اضغط أول خلية، ثم Ctrl+V.'}`)}
     else if(k==='text'){const l=[cur.what,cur.wins.length?`مجموع قيم الترسية المعلنة: ${money(cur.total)} في ${num(cur.tn)} منافسة\nمتوسط قيمة المنافسة: ${short(cur.avg)}\nأكبر ترسية: ${short(cur.max[6]||0)}`:'',cov(),`منافسات مفتوحة الآن: ${num(cur.open.length)}`,cur.wins.length?'\nأكبر الموردين:\n'+top(w=>w[5]).map(([n,v],i)=>`${i+1}. ${n}: ${short(v)}`).join('\n'):'','\n'+NOTE,'بيانات '+D.updated.slice(0,16)];await navigator.clipboard.writeText(l.filter(Boolean).join('\n'));say('تم نسخ الملخص. الصقه في الإيميل أو الواتساب.')}
-    else{b.disabled=true;say('جاري تجهيز الملف…');const en=k!=='pdf',left=en?await english(say):0;if(left&&b.dataset.ok!==cur.what){b.dataset.ok=cur.what;say(`باقي ${num(left)} من ${num(formRows().length)} منافسة ما انترجمت للإنجليزي بعد، وبيطلع مكان نصها «English translation not ready yet». اضغط الزر مرة ثانية لتحميل الملف كذا.`);return}say('جاري تجهيز الملف…');const data=await(k==='xlsx'?xlsx():pdf(en));await DL.save({filename:file(k==='xlsx'?k:'pdf',en),data});say('تم حفظ الملف.')}
+    else{b.disabled=true;say('جاري تجهيز الملف…');await loadDet(say);const en=k!=='pdf',left=en?await english(say):0;if(left&&b.dataset.ok!==cur.what){b.dataset.ok=cur.what;say(`باقي ${num(left)} من ${num(formRows().length)} منافسة ما انترجمت للإنجليزي بعد، وبيطلع مكان نصها «English translation not ready yet». اضغط الزر مرة ثانية لتحميل الملف كذا.`);return}say('جاري تجهيز الملف…');const data=await(k==='xlsx'?xlsx():pdf(en));await DL.save({filename:file(k==='xlsx'?k:'pdf',en),data});say('تم حفظ الملف.')}
   }catch(e){say(e?.code==='declined'?'تم إلغاء الحفظ.':k==='copy'||k==='text'?'المتصفح ما سمح بالنسخ. جرّب من متصفح ثاني.':'ما قدرنا نحفظ الملف هنا. استخدم زر نسخ الجدول.');if(e?.code!=='declined')console.error(e)}finally{b.disabled=false}};
 
 // on a phone the answer sits below the radar, so bring it into view

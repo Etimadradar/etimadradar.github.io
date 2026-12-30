@@ -1,0 +1,106 @@
+"""Read purpose, duration and work start of public Etimad tenders, in the order of store/queue.tsv
+(tender id <TAB> agency). Two requests per tender, one every PACE seconds, so that this job and the
+collector on the Mac together stay inside Etimad's limit. A 429 is always waited out as Etimad states.
+Appends to store/<date>.jsonl: [id, agency, purpose, duration, start]. Safe to stop and rerun.
+Usage: python collect/collect.py [minutes]"""
+import glob
+import json
+import re
+import sys
+import time
+from datetime import datetime, timezone
+from urllib.parse import quote
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import sync_playwright
+
+from parse import parse_details, parse_start
+
+BASE = "https://tenders.etimad.sa"
+PACE = 6.8
+JS = """async p => {const r = await fetch(p, {headers: {"X-Requested-With": "XMLHttpRequest"}, signal: AbortSignal.timeout(45000)});
+return [r.status, await r.text(), r.headers.get("retry-after") || ""]}"""
+
+
+class Stop(Exception):
+    pass
+
+
+class Site:
+    def __init__(self, pw):
+        self.page, self.last, self.bad = pw.chromium.launch().new_page(locale="ar-SA"), 0, 0
+        self.open()
+
+    def open(self):
+        self.page.goto(BASE + "/Tender/AllTendersForVisitor", wait_until="commit", timeout=60_000)
+        self.page.wait_for_timeout(15_000)
+
+    def get(self, path):
+        for attempt in range(4):
+            time.sleep(max(0, self.last + PACE - time.time()))
+            try:
+                status, body, wait = self.page.evaluate(JS, path)
+            except PlaywrightError as e:
+                status, body, wait = 0, str(e), ""
+            self.last = time.time()
+            blocked = "Request Rejected" in body or "bobcmn" in body
+            if status == 200 and not blocked:
+                self.bad = 0
+                return body
+            print("HTTP", status, "blocked" if blocked else "", "retry-after", wait, flush=True)
+            if status == 403 or blocked:  # refused: stop, never push on
+                self.bad += 1
+                if self.bad >= 2:
+                    raise Stop("Etimad refuses this job")
+            if status == 429:
+                time.sleep(int(wait) + 1 if re.fullmatch(r"\d+", wait) else 40 * (attempt + 1))
+            else:
+                time.sleep(20 * (attempt + 1))
+                try:
+                    self.open()
+                except PlaywrightError:
+                    pass
+        return None
+
+
+def main(minutes):
+    stop = time.time() + minutes * 60
+    done = set()
+    for f in glob.glob("store/*.jsonl"):
+        done |= {json.loads(x)[0] for x in open(f, encoding="utf-8")}
+    queue = [x.rstrip("\n").split("\t") for x in open("store/queue.tsv", encoding="utf-8")]
+    todo = [q for q in queue if q[0] not in done]
+    print(len(todo), "tenders left", flush=True)
+    if not todo:
+        return
+    out = f"store/{datetime.now(timezone.utc):%Y-%m-%d}.jsonl"
+    n = failed = in_a_row = 0
+    with sync_playwright() as pw:
+        site = Site(pw)
+        for tid, agency in todo:
+            if time.time() > stop:
+                break
+            q = quote(tid, safe="")
+            page = site.get("/Tender/DetailsForVisitor?STenderId=" + q)
+            sow, duration = parse_details(page) if page else (None, None)
+            dates = site.get("/Tender/GetTenderDatesViewComponenet?tenderIdStr=" + q) if sow or duration else None
+            if dates is None:  # not stored, so a later run reads it again
+                failed += 1
+                in_a_row += 1
+                if in_a_row >= 5:
+                    raise Stop("five tenders in a row gave nothing")
+                continue
+            in_a_row = 0
+            with open(out, "a", encoding="utf-8") as f:
+                f.write(json.dumps([tid, agency, " ".join((sow or "").split())[:1500] or None, duration, parse_start(dates)],
+                                   ensure_ascii=False, separators=(",", ":")) + "\n")
+            n += 1
+    print(n, "read,", failed, "failed", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main(int(sys.argv[1]) if len(sys.argv) > 1 else 50)
+    except Stop as e:
+        print("stopped:", e, flush=True)
+        sys.exit(1)
