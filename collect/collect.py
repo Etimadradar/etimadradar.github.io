@@ -4,6 +4,7 @@ collector on the Mac together stay inside Etimad's limit. A 429 is always waited
 Appends to store/<date>.jsonl: [id, agency, purpose, duration, start]. Safe to stop and rerun.
 Usage: python collect/collect.py [minutes]"""
 import glob
+import gzip
 import json
 import os
 import re
@@ -132,6 +133,8 @@ def main(minutes):
     for f in glob.glob("store/*.jsonl"):
         done |= {json.loads(x)[0] for x in open(f, encoding="utf-8")}
     queue = first() + [x.rstrip("\n").split("\t") for x in open("store/queue.tsv", encoding="utf-8")]
+    if os.path.exists("store/older.tsv.gz"):  # 2024 back to 2019, once the queue is done
+        queue += [x.rstrip("\n").split("\t") for x in gzip.open("store/older.tsv.gz", "rt", encoding="utf-8")]
     queue = list({q[0]: q for q in queue}.values())
     skip = {}  # tenders that gave nothing while the site was fine: tried again after a week
     try:
