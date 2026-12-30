@@ -1,7 +1,7 @@
 {
-"updated": "2026-12-30 13:42:05",
-"openUpdated": "2026-12-30 10:17:50",
-"tenders": 246371,
+"updated": "2026-12-30 20:13:52",
+"openUpdated": "2026-12-30 20:12:56",
+"tenders": 246424,
 "agencies": [
 "الديوان الملكي",
 "المركز الوطني للوثائق والمحفوظات",
@@ -1862,13 +1862,8 @@
 "مكتب تحقيق الرؤية لهيئة الحكومة الرقمية - VRO",
 "مكتب تحقيق الرؤية للهيئة الملكية لمدينة الرياض - VRO",
 "حرس الحدود",
-"البرنامج الوطني للتنمية الاجتماعية في المناطق",
-"رئاسة الهيئة الملكية للجبيل وينبع",
-"الادارة العامة لمشروع الجبيل",
-"بلدية محافظة الأسياح",
 "بلدية محافظة رأس تنورة",
-"وزارة النقل - الديوان العام",
-"الهيئة الملكية بينبع"
+"وزارة النقل - الديوان العام"
 ],
 "activities": [
 "تجارة قطع الغيار الجديدة",
@@ -3843,12 +3838,7 @@ null,
 null,
 null,
 "Border Guards",
-"National Program for Community Development in Regions",
-"Royal Commission for Jubail and Yanbu Headquarters",
-"General Administration of Jubail Project",
-"Al-Asyah Governorate Municipality",
 "Ras Tanura Governorate Municipality",
-"Ministry of Transport - General Headquarters",
-"Royal Commission at Yanbu"
+"Ministry of Transport - General Headquarters"
 ]
 }
