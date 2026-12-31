@@ -1,7 +1,7 @@
 {
-"updated": "2026-12-31 10:01:04",
-"openUpdated": "2026-12-31 08:14:03",
-"tenders": 246444,
+"updated": "2026-12-31 13:17:18",
+"openUpdated": "2026-12-31 12:13:03",
+"tenders": 246465,
 "agencies": [
 "الديوان الملكي",
 "المركز الوطني للوثائق والمحفوظات",
@@ -1861,11 +1861,12 @@
 "مكتب تحقيق الرؤية للهيئة العامة للاوقاف - VRO",
 "مكتب تحقيق الرؤية لهيئة الحكومة الرقمية - VRO",
 "مكتب تحقيق الرؤية للهيئة الملكية لمدينة الرياض - VRO",
+"الشئون الصحية بمحافظة جدة",
 "حرس الحدود",
-"الادارة العامة لمشروع الجبيل",
 "بلدية محافظة الأسياح",
 "بلدية محافظة رأس تنورة",
 "وزارة النقل - الديوان العام",
+"بلدية محافظة أحد المسارحة",
 "الهيئة الملكية بينبع"
 ],
 "activities": [
@@ -1975,11 +1976,11 @@
 ],
 "types": [
 "منافسة عامة",
-"المنافسة على مرحلتين (المرحلة الاولى)",
-"شراء مباشر",
 "منافسة إتفاقية إطارية",
-"المشاركة فى الدخل",
-"منافسات الشركات الكبرى"
+"شراء مباشر",
+"منافسات الشركات الكبرى",
+"المنافسة على مرحلتين (المرحلة الاولى)",
+"المشاركة فى الدخل"
 ],
 "agenciesEn": [
 "Royal Court",
@@ -3115,7 +3116,7 @@ null,
 null,
 "Saudi Information Technology Company (SITE)",
 "Saudi Investment Recycling Company Single Person Closed Joint Stock Company",
-null,
+"Integrated Media Commercial Company",
 "Takamul Business Solutions Company",
 null,
 null,
@@ -3145,7 +3146,7 @@ null,
 null,
 "General Authority for Competition",
 null,
-null,
+"Dar Al-Hekma University",
 null,
 null,
 null,
@@ -3840,11 +3841,12 @@ null,
 null,
 null,
 null,
+"Health Affairs in Jeddah Governorate",
 "Border Guards",
-"General Administration of Jubail Project",
 "Al-Asyah Governorate Municipality",
 "Ras Tanura Governorate Municipality",
 "Ministry of Transport - General Headquarters",
+"Ahad Al-Masarhah Governorate Municipality",
 "Royal Commission at Yanbu"
 ]
 }
