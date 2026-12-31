@@ -48,9 +48,18 @@ def settled(l):
     return won or ([] if sum(w == [] for w in l) >= AGAIN else None)
 
 
+def short(tid):
+    """The id lost a space at its start; before 2026-12-30 20:00 the Mac read these with the broken id."""
+    return len(tid.replace("*@@**", "+")) < 24
+
+
 def read(site, tid, link_id):
     """(winners, number of groups) or (None, number of groups, names) when the values are not sure, or None when a page did not come."""
     q = quote(link_id(tid), safe="")
+    if short(tid):  # its plain page was asked for with a broken id before, so it most likely has the winners
+        page = site.get(RESULTS + q)
+        if page is None or winners(page):
+            return page and (winners(page), 1)
     page = site.get("/Tender/GetAwardingTenderGroupsForVisitorViewComponent?tenderIdStr=" + q)
     if page is None:
         return None
@@ -88,7 +97,7 @@ def run(site, stop, link_id):
         return
     (old, *_), start = looks(), time.time()
     todo = [t for t in json.load(open("unsure.json")) if settled(old.get(t, [])) is None and len(old.get(t, [])) < LOOKS]
-    todo.sort(key=lambda t: len(old.get(t, [])))  # not looked at yet first
+    todo.sort(key=lambda t: (len(old.get(t, [])), not short(t)))  # not looked at yet first, and of those the quick ones
     n = failed = 0
     for tid in todo:
         if time.time() > stop or failed >= 5:
