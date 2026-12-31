@@ -39,11 +39,13 @@ print(sum(map(len, parts)), "tenders,", sum(v[4] is not None for p in parts for 
 # Row: [agency, published, title, id, activity, status, offers until, reference]; agency and activity count in the file's own lists.
 if glob.glob("store/list/*.jsonl.gz"):
     known = {w[3] for w in json.load(open("wins.json", encoding="utf-8"))}  # these have a winner on the page already
-    every = {}
+    every, read = {}, {}
     for f in sorted(glob.glob("store/list/*.jsonl.gz")):  # a later reading of the same tender wins
+        day = os.path.basename(f)[:8]  # "0-mac.js" sorts before every date
         for line in gzip.open(f, "rt", encoding="utf-8"):
             r = json.loads(line)
             every[r[0]] = r
+            read[r[0]] = day
     # winners read group by group (collect/groups.py) after the Mac's last export -> det/groups.json, as rows of wins.json with names
     looked, names, state = groups.looks()
     split = {t: w for t, l in looked.items() if (w := groups.settled(l)) is not None and t in every and t not in known}
@@ -52,12 +54,17 @@ if glob.glob("store/list/*.jsonl.gz"):
             t, w, _ = json.loads(x)
             if w and t in every and t not in known:
                 split[t] = w
+    # closed tenders that a later reading of their deadline day (and of the days ahead, had it moved) no longer has:
+    # Etimad took them off its list; 10 of 10 looked up on 2026-12-31 were cancelled
+    seen_on = {k: v.replace("-", "") for k, v in (json.load(open("store/list/days.json")) if os.path.exists("store/list/days.json") else {}).items()}
+    gone = [t for t, r in every.items() if r[7] != 15 and not r[8] and t not in known and t not in split
+            and read[t] < min(seen_on.get((r[6] or "")[:10], ""), seen_on.get("ahead", ""))]
     rows = [[every[t][1], every[t][5], every[t][2], t, every[t][3] or "-", n, v, every[t][9], int(every[t][7] == 15)] for t, w in split.items() for n, v in w]
     # open tenders that came out after the Mac's last look, as rows of recent.json with names
     seen, now = {r[3] for r in json.load(open("recent.json", encoding="utf-8"))}, (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
     fresh = [[r[1], r[5], r[2], r[0], r[3] or "-", -1, r[6], r[9]] for r in every.values() if r[7] == 4 and not r[8] and (r[6] or "") >= now and r[0] not in seen]
     with open("det/groups.json", "w", encoding="utf-8") as f:
-        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "names": {t: n for t, n in names.items() if n and t not in split and t not in known}}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "gone": gone, "names": {t: n for t, n in names.items() if n and t not in split and t not in known}}, f, ensure_ascii=False, separators=(",", ":"))
     known |= {r[3] for r in rows}
     files, count, size = {}, {}, {}
     for tid, agency, title, activity, _, published, until, status, portal, ref in sorted(every.values(), key=lambda r: (r[5] or "", r[0]), reverse=True):
