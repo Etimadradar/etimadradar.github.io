@@ -156,6 +156,7 @@ def main(minutes):
         # which leave a tenth of the round to the rest
         groups.run(site, stop - minutes * 36, stop - minutes * 15, link_id)
         lists.run(site, lambda day: stop - 60 if day == "ahead" or day.year >= 2026 else 0)
+        groups.late(site, stop - minutes * 10, link_id)
         lists.run(site, lambda day: stop - minutes * 6)
         awards(site, stop - minutes * 12)  # at most 80% of the time; the rest goes to tender details
         for tid, agency in todo:

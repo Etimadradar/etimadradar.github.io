@@ -7,10 +7,13 @@ Reads the ids in unsure.json (awarded, and the plain page gave no winner) -> sto
 [id, [[winner, value], ...], number of groups], [] = no winner seen; when that was not reached:
 [id, null, number of groups, [names of all winners seen]]. A tender not split (one group, "Default") without a winner:
 [id, [], 1, its state on the details page], which tells the cancelled ones."""
+import glob
+import gzip
 import json
 import os
 import re
 import time
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from bs4 import BeautifulSoup
@@ -112,3 +115,35 @@ def run(site, stop, stop_quick, link_id):
             f.write(json.dumps([tid, *got], ensure_ascii=False, separators=(",", ":")) + "\n")
         n += 1
     print("groups:", n, "looked at,", len(todo) - n, "waiting,", round(time.time() - start), "s", flush=True)
+
+
+LATE = "store/awards/late.jsonl"
+
+
+def late(site, stop, link_id):
+    """Some tenders in the last steps before the award already have their winners published, although the list does not
+    say "awarded" yet. Looks at each once a week -> late.jsonl: [id, [[winner, value], ...], day looked]."""
+    seen = {}
+    if os.path.exists(LATE):
+        for x in open(LATE, encoding="utf-8"):
+            r = json.loads(x)
+            seen[r[0]] = r
+    now = datetime.now(timezone.utc) + timedelta(hours=3)
+    week, state = f"{now - timedelta(days=7):%Y-%m-%d}", {}
+    for f in sorted(glob.glob("store/list/*.jsonl.gz")):
+        for line in gzip.open(f, "rt", encoding="utf-8"):
+            r = json.loads(line)
+            state[r[0]] = r[7] if not r[8] else 0
+    todo = [t for t, s in state.items() if s in (38, 39) and (t not in seen or not seen[t][1] and seen[t][2] < week)]
+    n = won = 0
+    for tid in todo:
+        if time.time() > stop:
+            break
+        page = site.get(RESULTS + quote(link_id(tid), safe=""))
+        if page is None:
+            continue
+        w = winners(page)
+        with open(LATE, "a", encoding="utf-8") as f:
+            f.write(json.dumps([tid, w, f"{now:%Y-%m-%d}"], ensure_ascii=False, separators=(",", ":")) + "\n")
+        n, won = n + 1, won + bool(w)
+    print("late:", n, "looked at,", won, "with winners,", len(todo) - n, "waiting", flush=True)
