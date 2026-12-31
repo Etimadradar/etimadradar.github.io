@@ -52,7 +52,7 @@ if glob.glob("store/list/*.jsonl.gz"):
             t, w, _ = json.loads(x)
             if w and t in every and t not in known:
                 split[t] = w
-    rows = [[every[t][1], every[t][5], every[t][2], t, every[t][3] or "-", n, v, every[t][9]] for t, w in split.items() for n, v in w]
+    rows = [[every[t][1], every[t][5], every[t][2], t, every[t][3] or "-", n, v, every[t][9], int(every[t][7] == 15)] for t, w in split.items() for n, v in w]
     # open tenders that came out after the Mac's last look, as rows of recent.json with names
     seen, now = {r[3] for r in json.load(open("recent.json", encoding="utf-8"))}, (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
     fresh = [[r[1], r[5], r[2], r[0], r[3] or "-", -1, r[6], r[9]] for r in every.values() if r[7] == 4 and not r[8] and (r[6] or "") >= now and r[0] not in seen]

@@ -473,7 +473,7 @@ Promise.all(['meta','wins','recent','cover','details','hist','det/won','det/all/
   if(every){const k=new Set(meta.agencies);for(const n of every.agencies)if(!k.has(n))meta.agencies.push(n)}wids=new Set(wins.map(w=>w[3]));nowin=new Set(nowin||[]);
   // winners of tenders split into groups, read on GitHub after the Mac's last export
   if(groups){const at=(l,n)=>{const i=l.indexOf(n);return i<0?l.push(n)-1:i},cv=new Map(cover.map(c=>[c[0]+'|'+c[1],c])),seen=new Set();
-    for(const w of groups.wins){if(wids.has(w[3]))continue;const r=[at(meta.agencies,w[0]),w[1],w[2],w[3],at(meta.activities,w[4]),w[5],w[6],w[7]];wins.push(r);if(!seen.has(w[3])){seen.add(w[3]);const c=cv.get(r[0]+'|'+(w[1]||'').slice(0,4));if(c&&c[3]<c[2])c[3]++}}
+    for(const w of groups.wins){if(wids.has(w[3]))continue;const r=[at(meta.agencies,w[0]),w[1],w[2],w[3],at(meta.activities,w[4]),w[5],w[6],w[7]];wins.push(r);if(!seen.has(w[3])){seen.add(w[3]);const c=cv.get(r[0]+'|'+(w[1]||'').slice(0,4));if(w[8]!==0&&c&&c[3]<c[2])c[3]++}}
     for(const t of seen)wids.add(t);for(const[t,s,a,d]of groups.none){nowin.add(t);if(s){SN[t]=s;if(s.includes('لغاء'))OFF.add(t)}const c=cv.get(at(meta.agencies,a)+'|'+(d||'').slice(0,4));if(c&&c[3]<c[2])c[3]++}GN=groups.names||{};
     const rs=new Set(recent.map(t=>t[3]));for(const t of groups.open||[])if(!rs.has(t[3]))recent.push([at(meta.agencies,t[0]),t[1],t[2],t[3],at(meta.activities,t[4]),...t.slice(5)]);recent.sort((a,b)=>(b[1]||'')<(a[1]||'')?-1:(b[1]||'')>(a[1]||'')?1:0)}
   // winners of earlier rounds read after the Mac's last export
