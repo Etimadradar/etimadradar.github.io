@@ -1,7 +1,7 @@
 {
-"updated": "2026-12-31 07:09:44",
-"openUpdated": "2026-12-31 04:13:36",
-"tenders": 246443,
+"updated": "2026-12-31 10:01:04",
+"openUpdated": "2026-12-31 08:14:03",
+"tenders": 246444,
 "agencies": [
 "الديوان الملكي",
 "المركز الوطني للوثائق والمحفوظات",
@@ -1862,8 +1862,11 @@
 "مكتب تحقيق الرؤية لهيئة الحكومة الرقمية - VRO",
 "مكتب تحقيق الرؤية للهيئة الملكية لمدينة الرياض - VRO",
 "حرس الحدود",
+"الادارة العامة لمشروع الجبيل",
+"بلدية محافظة الأسياح",
 "بلدية محافظة رأس تنورة",
-"وزارة النقل - الديوان العام"
+"وزارة النقل - الديوان العام",
+"الهيئة الملكية بينبع"
 ],
 "activities": [
 "تجارة قطع الغيار الجديدة",
@@ -1958,9 +1961,9 @@
 "التوظيف",
 "أنشطة النقاهة",
 "صُنع فحم الكوك والمنتجات النفطية المكررة",
+"انشطة الاستشارات الأمنية",
 "الاستقدام",
 "تجارة قطع الغيار المستعملة والسكراب",
-"انشطة الاستشارات الأمنية",
 "مقاولات فرعية تخصصية (أنشطة التشييد المتخصصة)",
 "التشغيل والصيانة والنظافة للمنشآت",
 "مقاولات الإنشاءات العامة (التشييد و بناء المرافق العامة)",
@@ -3113,7 +3116,7 @@ null,
 "Saudi Information Technology Company (SITE)",
 "Saudi Investment Recycling Company Single Person Closed Joint Stock Company",
 null,
-null,
+"Takamul Business Solutions Company",
 null,
 null,
 null,
@@ -3838,7 +3841,10 @@ null,
 null,
 null,
 "Border Guards",
+"General Administration of Jubail Project",
+"Al-Asyah Governorate Municipality",
 "Ras Tanura Governorate Municipality",
-"Ministry of Transport - General Headquarters"
+"Ministry of Transport - General Headquarters",
+"Royal Commission at Yanbu"
 ]
 }
