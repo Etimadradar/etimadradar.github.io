@@ -24,32 +24,15 @@ for f in sorted(glob.glob("store/list/*.jsonl.gz")):
         r = json.loads(line)
         every[r[0]] = r
         read[r[0]] = day
-# Etimad renamed some accounts, so one account comes under two names: the Mac files a tender under one, the list shows it
-# under the other. Both become the name on its newest tender. Two names that each have awards of their own stay apart.
-alias = {}
+# Etimad renamed some accounts and shows one account under two names. Only pairs checked by hand are joined: one account
+# number in Etimad's own list of accounts, and tenders under the old name come up under that number. {old: [name now, number]}
+alias = {old: new[0] for old, new in json.load(open("store/renamed.json", encoding="utf-8")).items()}
 if every:
     meta = json.load(open("meta.json", encoding="utf-8"))["agencies"]
-    own = {}
-    for c in json.load(open("cover.json", encoding="utf-8")):
-        own[meta[c[0]]] = own.get(meta[c[0]], 0) + c[2]
-    newest = {}
-    for r in every.values():
-        newest[r[1]] = max(newest.get(r[1], ""), r[5] or "")
     pairs = {(meta[w[0]], every[w[3]][1]) for n in ("wins", "recent") for w in json.load(open(n + ".json", encoding="utf-8")) if w[3] in every}
-    same = {}
-    for a, b in sorted(pairs):
-        if a != b and not (own.get(a) and own.get(b)):
-            group = same.get(a, {a}) | same.get(b, {b})
-            if sum(bool(own.get(n)) for n in group) < 2:
-                for n in group:
-                    same[n] = group
-    for n, group in same.items():
-        best = max(group, key=lambda x: (newest.get(x, ""), x))
-        if n != best:
-            alias[n] = best
+    print("not checked yet, kept apart:", sorted((a, b) for a, b in pairs if alias.get(a, a) != alias.get(b, b)))
     for r in every.values():
         r[1] = alias.get(r[1], r[1])
-    print("one account, two names:", alias)
 parts = [{} for _ in range(128)]
 for f in sorted(glob.glob("store/*.jsonl")):  # a later reading of the same tender wins
     for line in open(f, encoding="utf-8"):
