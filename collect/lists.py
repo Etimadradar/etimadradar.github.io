@@ -97,7 +97,7 @@ def run(site, stop):
         done[str(d)] = str(today)
         n += 1
     if rows:
-        with gzip.open(f"store/list/{datetime.now(timezone.utc):%Y%m%d%H%M}.jsonl.gz", "wt", encoding="utf-8") as f:
+        with gzip.open(f"store/list/{datetime.now(timezone.utc):%Y%m%d%H%M%S}.jsonl.gz", "wt", encoding="utf-8") as f:
             for i, x in rows.items():
                 f.write(json.dumps([i, text(x.get("agencyName")), text(x.get("tenderName")), text(x.get("tenderActivityName")), text(x.get("tenderTypeName")),
                                     (x.get("submitionDate") or "")[:10], (x.get("lastOfferPresentationDate") or "")[:16], x.get("tenderStatusId"),

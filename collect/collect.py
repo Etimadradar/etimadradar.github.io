@@ -16,6 +16,7 @@ from urllib.parse import quote
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
+import groups
 import lists
 from parse import parse_awards, parse_details, parse_start
 
@@ -151,8 +152,11 @@ def main(minutes):
     n = failed = in_a_row = 0
     with sync_playwright() as pw:
         site = Site(pw)
-        # names of every tender first: 2026 takes the whole round, older years leave a tenth of it to the rest
-        lists.run(site, lambda day: stop - 60 if day == "ahead" or day.year >= 2026 else stop - minutes * 6)
+        # winners of tenders split into groups (two fifths of the round), names of every tender of 2026, then of older years,
+        # which leave a tenth of the round to the rest
+        groups.run(site, stop - minutes * 36, link_id)
+        lists.run(site, lambda day: stop - 60 if day == "ahead" or day.year >= 2026 else 0)
+        lists.run(site, lambda day: stop - minutes * 6)
         awards(site, stop - minutes * 12)  # at most 80% of the time; the rest goes to tender details
         for tid, agency in todo:
             if time.time() > stop:

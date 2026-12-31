@@ -6,7 +6,9 @@ import glob
 import gzip
 import json
 import os
+from datetime import datetime, timedelta, timezone
 
+import groups
 from parse import months_of
 
 en = json.load(open("store/sow_en.json", encoding="utf-8")) if os.path.exists("store/sow_en.json") else {}
@@ -42,11 +44,22 @@ if glob.glob("store/list/*.jsonl.gz"):
         for line in gzip.open(f, "rt", encoding="utf-8"):
             r = json.loads(line)
             every[r[0]] = r
-    files, count = {}, {}
+    # winners read group by group (collect/groups.py) after the Mac's last export -> det/groups.json, as rows of wins.json with names
+    looked, names, state = groups.looks()
+    split = {t: w for t, l in looked.items() if (w := groups.settled(l)) is not None and t in every and t not in known}
+    rows = [[every[t][1], every[t][5], every[t][2], t, every[t][3] or "-", n, v, every[t][9]] for t, w in split.items() for n, v in w]
+    # open tenders that came out after the Mac's last look, as rows of recent.json with names
+    seen, now = {r[3] for r in json.load(open("recent.json", encoding="utf-8"))}, (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
+    fresh = [[r[1], r[5], r[2], r[0], r[3] or "-", -1, r[6], r[9]] for r in every.values() if r[7] == 4 and not r[8] and (r[6] or "") >= now and r[0] not in seen]
+    with open("det/groups.json", "w", encoding="utf-8") as f:
+        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "names": {t: n for t, n in names.items() if n and t not in split and t not in known}}, f, ensure_ascii=False, separators=(",", ":"))
+    known |= {r[3] for r in rows}
+    files, count, size = {}, {}, {}
     for tid, agency, title, activity, _, published, until, status, portal, ref in sorted(every.values(), key=lambda r: (r[5] or "", r[0]), reverse=True):
         year = (published or "")[:4] or "0000"
         c = count.setdefault(year, {})
         c[str(status)] = c.get(str(status), 0) + 1
+        size[agency] = size.get(agency, 0) + 1
         if tid in known:
             continue
         o = files.setdefault(f"{year}-{sum(map(ord, agency)) % 16:02}", {"a": {}, "c": {}, "r": []})
@@ -59,7 +72,7 @@ if glob.glob("store/list/*.jsonl.gz"):
     days = json.load(open("store/list/days.json")) if os.path.exists("store/list/days.json") else {}
     with open("det/all/index.json", "w", encoding="utf-8") as f:
         json.dump({"count": count, "files": {n: os.path.getsize(f"det/all/{n}.json") for n in sorted(files)}, "days": len(days), "from": min((d for d in days if d != "ahead"), default=None),
-                   "agencies": sorted({r[1] for r in every.values()})}, f, ensure_ascii=False, indent=0)
+                   "agencies": sorted(size), "size": size}, f, ensure_ascii=False, indent=0)
     print(len(every), "tenders by name,", sum(len(o["r"]) for o in files.values()), "without a winner")
 
 won = {}

@@ -1,0 +1,104 @@
+"""Awards of tenders that are split into groups. Etimad's plain results page says "not announced yet" for them;
+the winners are in one page per group. Etimad mixes these pages up between readings: the same group shows another
+group's value, or nothing, and three equal readings can still show one group twice and miss another. So values are kept
+only when one reading gave every group its own, different result and a second reading showed nothing outside of it;
+otherwise only the winners' names are kept.
+Reads the ids in unsure.json (awarded, and the plain page gave no winner) -> store/awards/groups.jsonl, one line a look:
+[id, [[winner, value], ...], number of groups], [] = no winner seen; when that was not reached:
+[id, null, number of groups, [names of all winners seen]]. A tender not split (one group, "Default") without a winner:
+[id, [], 1, its state on the details page], which tells the cancelled ones."""
+import json
+import os
+import re
+import time
+from urllib.parse import quote
+
+from bs4 import BeautifulSoup
+
+from parse import parse_awards
+
+OUT = "store/awards/groups.jsonl"
+RESULTS = "/Tender/GetAwardingResultsForVisitorViewComponenet?tenderIdStr="
+LOOKS = 3  # looks at a tender before its answer without a winner is left as it is
+AGAIN = 2  # looks without any winner, in different rounds, before the page says "not published"
+
+
+def winners(html):
+    return [[" ".join(a["supplier"].split()), a["awarded_value"]] for a in parse_awards(html) if a["is_winner"]]
+
+
+def looks():
+    """id -> its lines so far, id -> names of the winners whose values are not sure, id -> state of those without a winner."""
+    out, names, state = {}, {}, {}
+    if os.path.exists(OUT):
+        for x in open(OUT, encoding="utf-8"):
+            r = json.loads(x)
+            out.setdefault(r[0], []).append(r[1])
+            if r[1] is None:
+                names[r[0]] = r[3]
+            elif len(r) > 3:
+                state[r[0]] = r[3]
+                out[r[0]] = [[]] * AGAIN  # the plain page was empty on the Mac and again here
+    return out, names, state
+
+
+def settled(l):
+    """The winners of a tender from its lines; [] = looked at often enough, none published; None = not known."""
+    won = next((w for w in reversed(l) if w), None)
+    return won or ([] if sum(w == [] for w in l) >= AGAIN else None)
+
+
+def read(site, tid, link_id):
+    """(winners, number of groups) or (None, number of groups, names) when the values are not sure, or None when a page did not come."""
+    q = quote(link_id(tid), safe="")
+    page = site.get("/Tender/GetAwardingTenderGroupsForVisitorViewComponent?tenderIdStr=" + q)
+    if page is None:
+        return None
+    ids = list(dict.fromkeys(re.findall(r'data-id="(\d+)"', page)))
+    if len(ids) < 2:
+        page = site.get(RESULTS + q)
+        won = winners(page) if page is not None else None
+        if won or page is None:
+            return won and (won, len(ids))
+        page = site.get("/Tender/DetailsForVisitor?STenderId=" + q)
+        m = re.search(r"حالة المنافسة\s+(.+?)\s+(?:مدة العقد|هل التأمين)", " ".join(BeautifulSoup(page or "", "html.parser").get_text(" ").split()))
+        return ([], len(ids), m[1]) if m else None
+    whole, seen = None, []  # a reading with every group different; every result seen
+    for _ in range(4):
+        each = []
+        for g in ids:
+            page = site.get(RESULTS + q + f"&groupId={g}")
+            if page is None:
+                return None
+            each.append(sorted(winners(page), key=str))
+        seen.append(each)
+        if all(each) and len({str(x) for x in each}) == len(each):
+            whole = each
+        if whole and len(seen) > 1 and all(x in whole for e in seen for x in e if x):
+            return [w for x in whole for w in x], len(ids)
+        if len(seen) == 2 and len(ids) > 8:  # would cost minutes, and so many groups never came out whole
+            break
+    if not any(x for e in seen for x in e):
+        return [], len(ids)
+    return None, len(ids), sorted({w[0] for e in seen for x in e for w in x})
+
+
+def run(site, stop, link_id):
+    if not os.path.exists("unsure.json"):
+        return
+    (old, *_), start = looks(), time.time()
+    todo = [t for t in json.load(open("unsure.json")) if settled(old.get(t, [])) is None and len(old.get(t, [])) < LOOKS]
+    todo.sort(key=lambda t: len(old.get(t, [])))  # not looked at yet first
+    n = failed = 0
+    for tid in todo:
+        if time.time() > stop or failed >= 5:
+            break
+        got = read(site, tid, link_id)
+        if got is None:
+            failed += 1
+            continue
+        failed = 0
+        with open(OUT, "a", encoding="utf-8") as f:
+            f.write(json.dumps([tid, *got], ensure_ascii=False, separators=(",", ":")) + "\n")
+        n += 1
+    print("groups:", n, "looked at,", len(todo) - n, "waiting,", round(time.time() - start), "s", flush=True)
