@@ -122,6 +122,10 @@ def first():
         place[w[3]] = (min(ranks[:2]), min(ranks[2:]), names[w[0]])
     today = f"{datetime.now(timezone.utc) + timedelta(hours=3):%Y-%m-%d}"
     live = {r[3]: names[r[0]] for r in recent if r[6] >= today}
+    try:  # open tenders that came out after the Mac's last look
+        live |= {r[3]: r[0] for r in load("det/groups.json")["open"]}
+    except (OSError, KeyError):
+        pass
     out = [[t, a] for t, (top, _, a) in place.items() if top <= 8] + [[t, a] for t, a in live.items()]
     for t, (_, _, rounds) in hist.items():
         if t in live and rounds:
@@ -152,11 +156,14 @@ def main(minutes):
     n = failed = in_a_row = 0
     with sync_playwright() as pw:
         site = Site(pw)
-        # winners of tenders split into groups (two to three fifths of the round), names of every tender of 2026, then of older years,
-        # which leave a tenth of the round to the rest
+        # what is new comes first: names and states of the last weeks, then the winners of newly awarded tenders;
+        # then winners of tenders split into groups, and the names of older days, which leave a tenth of the round to the rest
+        today = (datetime.now(timezone.utc) + timedelta(hours=3)).date()
+        lists.newest(site)
+        lists.run(site, lambda day: stop - minutes * 15 if day == "ahead" or (today - day).days < lists.RECENT else 0)
+        groups.late(site, stop - minutes * 15, link_id, True)
         groups.run(site, stop - minutes * 36, stop - minutes * 15, link_id)
-        lists.run(site, lambda day: stop - 60 if day == "ahead" or day.year >= 2026 else 0)
-        groups.late(site, stop - minutes * 10, link_id)
+        groups.late(site, stop - minutes * 10, link_id, False)
         lists.run(site, lambda day: stop - minutes * 6)
         awards(site, stop - minutes * 12)  # at most 80% of the time; the rest goes to tender details
         for tid, agency in todo:

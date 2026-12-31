@@ -15,10 +15,46 @@ en = json.load(open("store/sow_en.json", encoding="utf-8")) if os.path.exists("s
 older = set()
 if os.path.exists("store/older.tsv.gz"):
     older = {x.split("\t")[0] for x in gzip.open("store/older.tsv.gz", "rt", encoding="utf-8")}
+# every tender by name (a later reading wins) and the day it was read
+every, read = {}, {}
+for f in sorted(glob.glob("store/list/*.jsonl.gz")):
+    stamp = os.path.basename(f)[:12]  # UTC in the name, Riyadh days in days.json; the Mac's list counts as older than all
+    day = f"{datetime.strptime(stamp, '%Y%m%d%H%M') + timedelta(hours=3):%Y%m%d}" if stamp.isdigit() else ""
+    for line in gzip.open(f, "rt", encoding="utf-8"):
+        r = json.loads(line)
+        every[r[0]] = r
+        read[r[0]] = day
+# Etimad renamed some accounts, so one account comes under two names: the Mac files a tender under one, the list shows it
+# under the other. Both become the name on its newest tender. Two names that each have awards of their own stay apart.
+alias = {}
+if every:
+    meta = json.load(open("meta.json", encoding="utf-8"))["agencies"]
+    own = {}
+    for c in json.load(open("cover.json", encoding="utf-8")):
+        own[meta[c[0]]] = own.get(meta[c[0]], 0) + c[2]
+    newest = {}
+    for r in every.values():
+        newest[r[1]] = max(newest.get(r[1], ""), r[5] or "")
+    pairs = {(meta[w[0]], every[w[3]][1]) for n in ("wins", "recent") for w in json.load(open(n + ".json", encoding="utf-8")) if w[3] in every}
+    same = {}
+    for a, b in sorted(pairs):
+        if a != b and not (own.get(a) and own.get(b)):
+            group = same.get(a, {a}) | same.get(b, {b})
+            if sum(bool(own.get(n)) for n in group) < 2:
+                for n in group:
+                    same[n] = group
+    for n, group in same.items():
+        best = max(group, key=lambda x: (newest.get(x, ""), x))
+        if n != best:
+            alias[n] = best
+    for r in every.values():
+        r[1] = alias.get(r[1], r[1])
+    print("one account, two names:", alias)
 parts = [{} for _ in range(128)]
 for f in sorted(glob.glob("store/*.jsonl")):  # a later reading of the same tender wins
     for line in open(f, encoding="utf-8"):
         tid, agency, sow, duration, start = json.loads(line)
+        agency = alias.get(agency, agency)
         months, days = months_of(duration)
         parts[sum(map(ord, agency)) % 64 + 64 * (tid in older)][tid] = [sow, months, days, start, en.get(sow)]
 os.makedirs("det/old", exist_ok=True)
@@ -39,19 +75,12 @@ print(sum(map(len, parts)), "tenders,", sum(v[4] is not None for p in parts for 
 # Row: [agency, published, title, id, activity, status, offers until, reference]; agency and activity count in the file's own lists.
 if glob.glob("store/list/*.jsonl.gz"):
     known = {w[3] for w in json.load(open("wins.json", encoding="utf-8"))}  # these have a winner on the page already
-    every, read = {}, {}
-    for f in sorted(glob.glob("store/list/*.jsonl.gz")):  # a later reading of the same tender wins
-        day = os.path.basename(f)[:8]  # "0-mac.js" sorts before every date
-        for line in gzip.open(f, "rt", encoding="utf-8"):
-            r = json.loads(line)
-            every[r[0]] = r
-            read[r[0]] = day
     # winners read group by group (collect/groups.py) after the Mac's last export -> det/groups.json, as rows of wins.json with names
     looked, names, state = groups.looks()
     split = {t: w for t, l in looked.items() if (w := groups.settled(l)) is not None and t in every and t not in known}
     if os.path.exists(groups.LATE):
         for x in open(groups.LATE, encoding="utf-8"):
-            t, w, _ = json.loads(x)
+            t, w = json.loads(x)[:2]
             if w and t in every and t not in known:
                 split[t] = w
     # closed tenders that a later reading of their deadline day (and of the days ahead, had it moved) no longer has:
@@ -63,8 +92,16 @@ if glob.glob("store/list/*.jsonl.gz"):
     # open tenders that came out after the Mac's last look, as rows of recent.json with names
     seen, now = {r[3] for r in json.load(open("recent.json", encoding="utf-8"))}, (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
     fresh = [[r[1], r[5], r[2], r[0], r[3] or "-", -1, r[6], r[9]] for r in every.values() if r[7] == 4 and not r[8] and (r[6] or "") >= now and r[0] not in seen]
+    # awarded since the Mac's list was made, per agency and year, to add to cover.json; once the Mac has made a new list it counts them itself
+    since, mac = {}, groups.states()[1]
+    if sum(c[2] for c in json.load(open("cover.json", encoding="utf-8"))) <= len(mac) + 50:
+        for t, r in every.items():
+            if r[7] == 15 and t not in mac:
+                k = (r[1], (r[5] or "")[:4])
+                since[k] = since.get(k, 0) + 1
+    more = [[a, y, n] for (a, y), n in since.items()]
     with open("det/groups.json", "w", encoding="utf-8") as f:
-        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "gone": gone, "names": {t: n for t, n in names.items() if n and t not in split and t not in known}}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "gone": gone, "cover": more, "alias": alias, "names": {t: n for t, n in names.items() if n and t not in split and t not in known}}, f, ensure_ascii=False, separators=(",", ":"))
     known |= {r[3] for r in rows}
     files, count, size = {}, {}, {}
     for tid, agency, title, activity, _, published, until, status, portal, ref in sorted(every.values(), key=lambda r: (r[5] or "", r[0]), reverse=True):

@@ -30,16 +30,21 @@ def winners(html):
     return [[" ".join(a["supplier"].split()), a["awarded_value"]] for a in parse_awards(html) if a["is_winner"]]
 
 
+LAST = {}  # id -> day of its last look, filled by looks()
+
+
 def looks():
     """id -> its lines so far, id -> names of the winners whose values are not sure, id -> state of those without a winner."""
     out, names, state = {}, {}, {}
+    LAST.clear()
     if os.path.exists(OUT):
         for x in open(OUT, encoding="utf-8"):
             r = json.loads(x)
             out.setdefault(r[0], []).append(r[1])
+            LAST[r[0]] = r[4] if len(r) > 4 else "2026-12-31"
             if r[1] is None:
                 names[r[0]] = r[3]
-            elif len(r) > 3:
+            elif len(r) > 3 and r[3]:
                 state[r[0]] = r[3]
                 out[r[0]] = [[]] * AGAIN  # the plain page was empty on the Mac and again here
     return out, names, state
@@ -97,10 +102,12 @@ def read(site, tid, link_id):
 
 def run(site, stop, stop_quick, link_id):
     """The quick ones until stop_quick, the others until stop (earlier)."""
-    if not os.path.exists("unsure.json"):
-        return
-    (old, *_), start = looks(), time.time()
-    todo = [t for t in json.load(open("unsure.json")) if settled(old.get(t, [])) is None and len(old.get(t, [])) < LOOKS]
+    (old, _, state), start, now = looks(), time.time(), datetime.now(timezone.utc) + timedelta(hours=3)
+    ids = json.load(open("unsure.json")) if os.path.exists("unsure.json") else []
+    ids = list(dict.fromkeys([t for t, r in seen_late().items() if len(r) > 3 and not r[1]] + ids))
+    before = f"{now - timedelta(days=14):%Y-%m-%d}"  # no winner published, not cancelled: looked at again after two weeks
+    todo = [t for t in ids if (LAST[t] < before and "لغاء" not in state.get(t, "") if t in old and settled(old[t]) == [] else
+                               settled(old.get(t, [])) is None and len(old.get(t, [])) < LOOKS)]
     todo.sort(key=lambda t: (len(old.get(t, [])), not short(t)))  # not looked at yet first, and of those the quick ones
     n = failed = 0
     for tid in todo:
@@ -112,7 +119,7 @@ def run(site, stop, stop_quick, link_id):
             continue
         failed = 0
         with open(OUT, "a", encoding="utf-8") as f:
-            f.write(json.dumps([tid, *got], ensure_ascii=False, separators=(",", ":")) + "\n")
+            f.write(json.dumps([tid, *got, *[None] * (3 - len(got)), f"{now:%Y-%m-%d}"], ensure_ascii=False, separators=(",", ":")) + "\n")
         n += 1
     print("groups:", n, "looked at,", len(todo) - n, "waiting,", round(time.time() - start), "s", flush=True)
 
@@ -120,21 +127,35 @@ def run(site, stop, stop_quick, link_id):
 LATE = "store/awards/late.jsonl"
 
 
-def late(site, stop, link_id):
-    """Some tenders in the last steps before the award already have their winners published, although the list does not
-    say "awarded" yet. Looks at each once a week -> late.jsonl: [id, [[winner, value], ...], day looked]."""
-    seen = {}
-    if os.path.exists(LATE):
-        for x in open(LATE, encoding="utf-8"):
-            r = json.loads(x)
-            seen[r[0]] = r
-    now = datetime.now(timezone.utc) + timedelta(hours=3)
-    week, state = f"{now - timedelta(days=7):%Y-%m-%d}", {}
+def states():
+    """id -> its latest state number in the lists (0 on a partner portal), and the ids the Mac's own list had as awarded:
+    those are read there. Any other awarded tender is new and is read here."""
+    state, mac = {}, set()
     for f in sorted(glob.glob("store/list/*.jsonl.gz")):
         for line in gzip.open(f, "rt", encoding="utf-8"):
             r = json.loads(line)
             state[r[0]] = r[7] if not r[8] else 0
-    todo = [t for t, s in state.items() if s in (38, 39) and (t not in seen or not seen[t][1] and seen[t][2] < week)]
+            if "0-mac" in f and r[7] == 15:
+                mac.add(r[0])
+    return state, mac
+
+
+def seen_late():
+    if not os.path.exists(LATE):
+        return {}
+    return {r[0]: r for r in map(json.loads, open(LATE, encoding="utf-8"))}
+
+
+def late(site, stop, link_id, new):
+    """new: tenders awarded since the Mac's list was made, once each (without a winner here they go on to run()).
+    Otherwise: tenders in the last steps before the award, once a week, as some have their winners published although
+    the list does not say "awarded" yet. -> late.jsonl: [id, [[winner, value], ...], day looked]."""
+    seen, now = seen_late(), datetime.now(timezone.utc) + timedelta(hours=3)
+    week, (state, mac) = f"{now - timedelta(days=7):%Y-%m-%d}", states()
+    if new:
+        todo = [t for t, s in state.items() if s == 15 and t not in mac and (t not in seen or not seen[t][1] and len(seen[t]) < 4)]
+    else:
+        todo = [t for t, s in state.items() if s in (38, 39) and (t not in seen or not seen[t][1] and seen[t][2] < week)]
     n = won = 0
     for tid in todo:
         if time.time() > stop:
@@ -144,6 +165,6 @@ def late(site, stop, link_id):
             continue
         w = winners(page)
         with open(LATE, "a", encoding="utf-8") as f:
-            f.write(json.dumps([tid, w, f"{now:%Y-%m-%d}"], ensure_ascii=False, separators=(",", ":")) + "\n")
+            f.write(json.dumps([tid, w, f"{now:%Y-%m-%d}"] + [15] * new, ensure_ascii=False, separators=(",", ":")) + "\n")
         n, won = n + 1, won + bool(w)
-    print("late:", n, "looked at,", won, "with winners,", len(todo) - n, "waiting", flush=True)
+    print("new awards:" if new else "late:", n, "looked at,", won, "with winners,", len(todo) - n, "waiting", flush=True)
