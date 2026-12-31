@@ -92,7 +92,8 @@ def read(site, tid, link_id):
     return None, len(ids), sorted({w[0] for e in seen for x in e for w in x})
 
 
-def run(site, stop, link_id):
+def run(site, stop, stop_quick, link_id):
+    """The quick ones until stop_quick, the others until stop (earlier)."""
     if not os.path.exists("unsure.json"):
         return
     (old, *_), start = looks(), time.time()
@@ -100,7 +101,7 @@ def run(site, stop, link_id):
     todo.sort(key=lambda t: (len(old.get(t, [])), not short(t)))  # not looked at yet first, and of those the quick ones
     n = failed = 0
     for tid in todo:
-        if time.time() > stop or failed >= 5:
+        if time.time() > (stop_quick if short(tid) else stop) or failed >= 5:
             break
         got = read(site, tid, link_id)
         if got is None:
