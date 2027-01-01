@@ -5,6 +5,7 @@ A search shows visitors 5 pages of 24, so each day of the offers deadline is rea
 import gzip
 import json
 import os
+import re
 import time
 from datetime import date, datetime, timedelta, timezone
 
@@ -23,6 +24,15 @@ class NoAnswer(Exception):
 
 def text(v):
     return clean.text(str(v or ""))
+
+
+def agency(x):
+    """Etimad's partner portal writes some names as codes ("20251231SAUDI SPACE AGENCY1", "202408011"); the account number beside
+    them gives the name in Etimad's own list of accounts (store/accounts.json)."""
+    name = text(x.get("agencyName"))
+    if re.match(r"20\d{6}", name) and os.path.exists("store/accounts.json"):
+        return json.load(open("store/accounts.json", encoding="utf-8")).get(str(x.get("agencyCode")), name)
+    return name
 
 
 def page(site, params, number, sort):
@@ -73,7 +83,7 @@ def span(site, start, end, rows, stop):
 def save(rows):
     with gzip.open(f"store/list/{datetime.now(timezone.utc):%Y%m%d%H%M%S}.jsonl.gz", "wt", encoding="utf-8") as f:
         for i, x in rows.items():
-            f.write(json.dumps([i, text(x.get("agencyName")), text(x.get("tenderName")), text(x.get("tenderActivityName")), text(x.get("tenderTypeName")),
+            f.write(json.dumps([i, agency(x), text(x.get("tenderName")), text(x.get("tenderActivityName")), text(x.get("tenderTypeName")),
                                 (x.get("submitionDate") or "")[:10], (x.get("lastOfferPresentationDate") or "")[:16], x.get("tenderStatusId"),
                                 int(bool(x.get("isUGRP"))), x.get("referenceNumber")], ensure_ascii=False, separators=(",", ":")) + "\n")
 

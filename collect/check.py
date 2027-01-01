@@ -101,6 +101,8 @@ if os.path.exists("det/groups.json"):
         o = load(f"det/all/{f}.json")
         for a in o["a"]:
             words(a, "list: agency")
+            if re.match(r"20\d{6}", a):
+                print("NOTE: a partner portal code instead of an agency name, look up its account number:", a)
             need(sum(map(ord, a)) % 16 == int(f[-2:]), "agency in the wrong file", a)
         for a, d, title, t, c, status, until, ref in o["r"]:
             need(a < len(o["a"]) and c < len(o["c"]) and title and (d or "")[:4] == f[:4] and ID.match(t), "bad row in the list", (f, t))
