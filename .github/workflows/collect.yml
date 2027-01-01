@@ -24,7 +24,7 @@ jobs:
         run: |
           git config user.name "Etimad Radar"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          code=0
+          code=0; unclean=
           for round in 1 2 3 4 5 6; do
             git pull -q --rebase || true
             python collect/collect.py 50 || code=$?
@@ -33,7 +33,10 @@ jobs:
               git commit -qm "Update tender details"
               # det/ is built here only, after taking in other pushes, so the two never conflict
               ok=; for try in 1 2 3; do
-                git pull -q --rebase && python collect/build.py && git add det && git commit -q --amend --no-edit && git push -q && ok=1 && break; sleep 10
+                git pull -q --rebase || { sleep 10; continue; }
+                # what was collected is always saved; the page's files change only when the check finds them clean
+                if python collect/build.py && python collect/check.py; then git add det; else unclean=1; git checkout -q det; git clean -fdq det; fi
+                git commit -q --amend --no-edit && git push -q && ok=1 && break; sleep 10
               done
               [ -n "$ok" ] || exit 1
               gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status || true
@@ -42,3 +45,4 @@ jobs:
             fi
             [ $code -eq 0 ] || exit $code
           done
+          [ -z "$unclean" ] || { echo "the check stopped an update, see FAULT above"; exit 3; }

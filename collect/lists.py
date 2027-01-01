@@ -8,6 +8,8 @@ import os
 import time
 from datetime import date, datetime, timedelta, timezone
 
+import clean
+
 SIZE, PAGES = 24, 5
 TYPES = (2, 1, 11, 10, 9, 4, 15, 5, 14, 6, 7, 12, 13)
 FIRST = date(2019, 1, 1)
@@ -20,7 +22,7 @@ class NoAnswer(Exception):
 
 
 def text(v):
-    return " ".join(str(v or "").split())
+    return clean.text(str(v or ""))
 
 
 def page(site, params, number, sort):

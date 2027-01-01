@@ -91,7 +91,7 @@ const $=i=>document.getElementById(i),m=$('m');
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=n=>Math.round(n).toLocaleString('en-US'),money=n=>num(n)+' ريال';
 const short=n=>n>=1e9?(n/1e9).toFixed(2)+' مليار':n>=1e6?(n/1e6).toFixed(1)+' مليون':money(n);
-const norm=s=>String(s||'').toLowerCase().replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/[ىی]/g,'ي').replace(/ک/g,'ك').replace(/ة/g,'ه').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\u064B-\u0652\u0640\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g,'').replace(/[أإآٱ]/g,'ا').replace(/[ىی]/g,'ي').replace(/ک/g,'ك').replace(/ة/g,'ه').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const day=d=>`<bdi dir="ltr">${E(String(d||'-').slice(0,10))}</bdi>`;
 // ids are 24 characters; a leading space is lost in the saved list and the link needs it
 const url=t=>'https://tenders.etimad.sa/Tender/DetailsForVisitor?STenderId='+encodeURIComponent(t.padStart(24+t.length-t.replaceAll('*@@**','+').length));

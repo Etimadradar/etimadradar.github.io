@@ -9,6 +9,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import groups
+from clean import text
 from parse import months_of
 
 en = json.load(open("store/sow_en.json", encoding="utf-8")) if os.path.exists("store/sow_en.json") else {}
@@ -22,6 +23,7 @@ for f in sorted(glob.glob("store/list/*.jsonl.gz")):
     day = f"{datetime.strptime(stamp, '%Y%m%d%H%M') + timedelta(hours=3):%Y%m%d}" if stamp.isdigit() else ""
     for line in gzip.open(f, "rt", encoding="utf-8"):
         r = json.loads(line)
+        r[1:5] = map(text, r[1:5])
         every[r[0]] = r
         read[r[0]] = day
 # Etimad renamed some accounts and shows one account under two names. Only pairs checked by hand are joined: one account
@@ -37,6 +39,7 @@ parts = [{} for _ in range(128)]
 for f in sorted(glob.glob("store/*.jsonl")):  # a later reading of the same tender wins
     for line in open(f, encoding="utf-8"):
         tid, agency, sow, duration, start = json.loads(line)
+        agency, sow = text(agency), text(sow)
         agency = alias.get(agency, agency)
         months, days = months_of(duration)
         parts[sum(map(ord, agency)) % 64 + 64 * (tid in older)][tid] = [sow, months, days, start, en.get(sow)]
@@ -66,12 +69,21 @@ if glob.glob("store/list/*.jsonl.gz"):
             t, w = json.loads(x)[:2]
             if w and t in every and t not in known:
                 split[t] = w
+    # a group that Etimad gives at 0 riyals: no value to show; a winner with no other value is kept by name only
+    for t, w in list(split.items()):
+        good = [x for x in w if x[1]]
+        if w and len(good) < len(w):
+            if {x[0] for x in good} >= {x[0] for x in w}:
+                split[t] = good
+            else:
+                names[t] = list(dict.fromkeys(x[0] for x in w))
+                del split[t]
     # closed tenders that a later reading of their deadline day (and of the days ahead, had it moved) no longer has:
     # Etimad took them off its list; 10 of 10 looked up on 2026-12-31 were cancelled
     seen_on = {k: v.replace("-", "") for k, v in (json.load(open("store/list/days.json")) if os.path.exists("store/list/days.json") else {}).items()}
     gone = [t for t, r in every.items() if r[7] != 15 and not r[8] and t not in known and t not in split
             and read[t] < min(seen_on.get((r[6] or "")[:10], ""), seen_on.get("ahead", ""))]
-    rows = [[every[t][1], every[t][5], every[t][2], t, every[t][3] or "-", n, v, every[t][9], int(every[t][7] == 15)] for t, w in split.items() for n, v in w]
+    rows = [[every[t][1], every[t][5], every[t][2], t, every[t][3] or "-", text(n), v, every[t][9], int(every[t][7] == 15)] for t, w in split.items() for n, v in w]
     # open tenders that came out after the Mac's last look, as rows of recent.json with names
     seen, now = {r[3] for r in json.load(open("recent.json", encoding="utf-8"))}, (datetime.now(timezone.utc) + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M")
     fresh = [[r[1], r[5], r[2], r[0], r[3] or "-", -1, r[6], r[9]] for r in every.values() if r[7] == 4 and not r[8] and (r[6] or "") >= now and r[0] not in seen]
@@ -91,7 +103,7 @@ if glob.glob("store/list/*.jsonl.gz"):
             k = (every[t][1], (every[t][5] or "")[:4])
             some[k] = some.get(k, 0) + 1
     with open("det/groups.json", "w", encoding="utf-8") as f:
-        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "gone": gone, "cover": more, "alias": alias, "names": named, "named": [[a, y, n] for (a, y), n in some.items()]}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "gone": gone, "cover": more, "alias": alias, "names": {t: [text(x) for x in n] for t, n in named.items()}, "named": [[a, y, n] for (a, y), n in some.items()]}, f, ensure_ascii=False, separators=(",", ":"))
     known |= {r[3] for r in rows}
     files, count, size = {}, {}, {}
     for tid, agency, title, activity, _, published, until, status, portal, ref in sorted(every.values(), key=lambda r: (r[5] or "", r[0]), reverse=True):
@@ -116,6 +128,6 @@ if glob.glob("store/list/*.jsonl.gz"):
 
 won = {}
 if os.path.exists("store/awards/won.jsonl"):
-    won = dict(json.loads(x) for x in open("store/awards/won.jsonl", encoding="utf-8"))
+    won = {t: [[text(n), *v] for n, *v in w] if w else w for t, w in map(json.loads, open("store/awards/won.jsonl", encoding="utf-8"))}
 with open("det/won.json", "w", encoding="utf-8") as f:  # earlier rounds: tender id -> [[winner, value], ...]
     f.write("{\n" + ",\n".join(json.dumps(k) + ":" + json.dumps(v, ensure_ascii=False, separators=(",", ":")) for k, v in sorted(won.items())) + "\n}\n")
