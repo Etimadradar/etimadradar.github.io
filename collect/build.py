@@ -83,8 +83,15 @@ if glob.glob("store/list/*.jsonl.gz"):
                 k = (r[1], (r[5] or "")[:4])
                 since[k] = since.get(k, 0) + 1
     more = [[a, y, n] for (a, y), n in since.items()]
+    # split tenders whose winners are known by name only (groups.py): read, but their value is in no total
+    named = {t: n for t, n in names.items() if n and t not in split and t not in known}
+    some = {}
+    for t in named:
+        if t in every and every[t][7] == 15:
+            k = (every[t][1], (every[t][5] or "")[:4])
+            some[k] = some.get(k, 0) + 1
     with open("det/groups.json", "w", encoding="utf-8") as f:
-        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "gone": gone, "cover": more, "alias": alias, "names": {t: n for t, n in names.items() if n and t not in split and t not in known}}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "gone": gone, "cover": more, "alias": alias, "names": named, "named": [[a, y, n] for (a, y), n in some.items()]}, f, ensure_ascii=False, separators=(",", ":"))
     known |= {r[3] for r in rows}
     files, count, size = {}, {}, {}
     for tid, agency, title, activity, _, published, until, status, portal, ref in sorted(every.values(), key=lambda r: (r[5] or "", r[0]), reverse=True):
