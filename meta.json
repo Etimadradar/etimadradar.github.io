@@ -1,7 +1,7 @@
 {
-"updated": "2027-01-01 15:12:24",
-"openUpdated": "2027-01-01 12:12:54",
-"tenders": 246522,
+"updated": "2027-01-01 17:12:59",
+"openUpdated": "2027-01-01 16:13:12",
+"tenders": 246524,
 "agencies": [
 "الديوان الملكي",
 "المركز الوطني للوثائق والمحفوظات",
@@ -1862,12 +1862,10 @@
 "مكتب تحقيق الرؤية لهيئة الحكومة الرقمية - VRO",
 "مكتب تحقيق الرؤية للهيئة الملكية لمدينة الرياض - VRO",
 "شركة مطارات جدة ذات مسئولية محدودة",
-"بلدية محافظة رجال ألمع",
 "حرس الحدود",
 "بلدية محافظة رأس تنورة",
 "وزارة النقل - الديوان العام",
-"بلدية محافظة أحد المسارحة",
-"الهيئة الملكية بينبع"
+"بلدية محافظة أحد المسارحة"
 ],
 "activities": [
 "تجارة قطع الغيار الجديدة",
@@ -3843,11 +3841,9 @@ null,
 null,
 null,
 "Jeddah Airports Company",
-"Rijal Almaa Governorate Municipality",
 "Border Guards",
 "Ras Tanura Governorate Municipality",
 "Ministry of Transport - General Headquarters",
-"Ahad Al-Masarhah Governorate Municipality",
-"Royal Commission at Yanbu"
+"Ahad Al-Masarhah Governorate Municipality"
 ]
 }
