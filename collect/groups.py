@@ -156,6 +156,14 @@ def years():
     return out
 
 
+def waiting(year):
+    """True while split tenders of this year are not read to the end."""
+    old, split, when = looks()[0], reads(), years()
+    ids = set(json.load(open("unsure.json"))) if os.path.exists("unsure.json") else set()
+    return any(when.get(t) == year and (missing(split[t]) if t in split else size(t) > 1 and len(settled(old.get(t, [])) or []) != size(t))
+               for t in ids | set(split))
+
+
 def run(site, stop, stop_quick, link_id):
     """New tenders first (the quick ones until stop_quick, the others until stop, earlier), then one group each of the split ones."""
     (old, _, state), start, now = looks(), time.time(), datetime.now(timezone.utc) + timedelta(hours=3)
@@ -186,11 +194,13 @@ def run(site, stop, stop_quick, link_id):
             f.write(json.dumps([*line, *[None] * (4 - len(line)), f"{now:%Y-%m-%d}"], ensure_ascii=False, separators=(",", ":")) + "\n")
 
     todo = [t for t in ids if due(t)]
-    todo.sort(key=lambda t: (t in old, not short(t), -int(year.get(t, 0))))  # not looked at yet first, and of those the quick ones
+    todo.sort(key=lambda t: (-int(year.get(t, 0)), t in old, not short(t)))  # the newest year first, in it those not looked at yet
     n = failed = pages = 0
     for tid in todo:
-        if time.time() > (stop_quick if short(tid) else stop - (stop - start) / 2) or failed >= 5:
+        if time.time() > stop_quick or failed >= 5:
             break
+        if time.time() > stop - (stop - start) / 2 and not short(tid):
+            continue
         got = read(site, tid, link_id)
         if got is None:
             failed += 1
