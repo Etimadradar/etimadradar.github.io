@@ -80,13 +80,28 @@ for d in load("details.json"):
 counts = {"awards": len(won)}
 if os.path.exists("det/groups.json"):
     g = load("det/groups.json")
-    split = set()
+    split, over = set(), set(g.get("over", []))
+    need(over <= won, "a corrected award that is not there", list(over - won)[:3])
+    won -= over
+    counts["awards"] = len(won)
+    for t, (k, done, results) in g.get("parts", {}).items():
+        need(k > 1 and 0 < len(results) <= k, "more results than groups", (t, k, len(results)))
+        for x in results:
+            for n, v in x:
+                words(n, "winners of groups")
+                need(v is None or 0 <= v < 1e12, "bad value of a group", (t, v))
     for a, d, title, t, c, name, v, ref, awarded in g["wins"]:
         for s, w in ((a, "agency"), (title, "title"), (name, "winner")):
             words(s, "later awards: " + w)
         value(v, "later awards", t)
         need(t not in won, "an award counted twice", t)
         split.add(t)
+    need(over <= split, "a corrected award without its winners", list(over - split)[:3])
+    by_t = collections.defaultdict(float)
+    for w in g["wins"]:
+        by_t[w[3]] += w[6]
+    for t, (k, done, results) in g.get("parts", {}).items():
+        need(t not in by_t or abs(by_t[t] - sum(v or 0 for x in results for _, v in x)) < 0.02, "the groups do not add up to the award", t)
     need(not split & set(g["names"]), "an award both with and without values", list(split & set(g["names"]))[:3])
     need(not (set(g["gone"]) & (won | split | set(g["names"]))), "an awarded tender marked as cancelled")
     for n in g["names"].values():

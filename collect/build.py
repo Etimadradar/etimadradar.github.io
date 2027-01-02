@@ -63,11 +63,23 @@ if glob.glob("store/list/*.jsonl.gz"):
     known = {w[3] for w in json.load(open("wins.json", encoding="utf-8"))}  # these have a winner on the page already
     # winners read group by group (collect/groups.py) after the Mac's last export -> det/groups.json, as rows of wins.json with names
     looked, names, state = groups.looks()
+    # split tenders: [number of groups, all known?, [[[winner, value], ...] per group with a result]]
+    draws = {t: d for t, d in groups.drawn().items() if t in every}
+    parts_of = {t: [d[1], d[3], [[[text(n), v] for n, v in x[2]] for x in sorted(d[2], key=lambda x: x[1]) if x[2]]] for t, d in draws.items()}
+    # the plain page gave the Mac one group only of these: what all groups give takes the place of its rows
+    mac_rows = {}
+    for w in json.load(open("wins.json", encoding="utf-8")):
+        if w[3] in draws and draws[w[3]][3]:
+            mac_rows.setdefault(w[3], []).append([w[5], w[6]])
+    over = [t for t, l in mac_rows.items() if parts_of[t][2] and sorted(map(str, l)) != sorted(str(w) for x in parts_of[t][2] for w in x)
+            and all(w[1] for x in parts_of[t][2] for w in x)]
+    known -= set(over)
     split = {t: w for t, l in looked.items() if (w := groups.settled(l)) is not None and t in every and t not in known}
+    split |= {t: [w for x in parts_of[t][2] for w in x] for t in over}
     if os.path.exists(groups.LATE):
         for x in open(groups.LATE, encoding="utf-8"):
             t, w = json.loads(x)[:2]
-            if w and t in every and t not in known:
+            if w and t in every and t not in known and t not in parts_of:
                 split[t] = w
     # a group that Etimad gives at 0 riyals: no value to show; a winner with no other value is kept by name only
     for t, w in list(split.items()):
@@ -96,6 +108,10 @@ if glob.glob("store/list/*.jsonl.gz"):
                 since[k] = since.get(k, 0) + 1
     more = [[a, y, n] for (a, y), n in since.items()]
     # split tenders whose winners are known by name only (groups.py): read, but their value is in no total
+    for t, l in looked.items():  # read whole before the draws were kept: each winner had a group of its own
+        if t in split and t not in parts_of and 1 < groups.size(t) == len(split[t]):
+            parts_of[t] = [groups.size(t), 1, [[[text(n), v]] for n, v in split[t]]]
+    parts_of = {t: p for t, p in parts_of.items() if p[0] > 1 and p[2]}
     named = {t: n for t, n in names.items() if n and t not in split and t not in known}
     some = {}
     for t in named:
@@ -103,7 +119,7 @@ if glob.glob("store/list/*.jsonl.gz"):
             k = (every[t][1], (every[t][5] or "")[:4])
             some[k] = some.get(k, 0) + 1
     with open("det/groups.json", "w", encoding="utf-8") as f:
-        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "gone": gone, "cover": more, "alias": alias, "names": {t: [text(x) for x in n] for t, n in named.items()}, "named": [[a, y, n] for (a, y), n in some.items()]}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"wins": rows, "none": [[t, state.get(t), every[t][1], every[t][5]] for t, w in split.items() if not w], "open": fresh, "gone": gone, "cover": more, "alias": alias, "parts": parts_of, "over": over, "names": {t: [text(x) for x in n] for t, n in named.items()}, "named": [[a, y, n] for (a, y), n in some.items()]}, f, ensure_ascii=False, separators=(",", ":"))
     known |= {r[3] for r in rows}
     files, count, size = {}, {}, {}
     for tid, agency, title, activity, _, published, until, status, portal, ref in sorted(every.values(), key=lambda r: (r[5] or "", r[0]), reverse=True):
