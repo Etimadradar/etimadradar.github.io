@@ -162,7 +162,7 @@ def main(minutes):
         lists.newest(site)
         lists.run(site, lambda day: stop - minutes * 15 if day == "ahead" or (today - day).days < lists.RECENT else 0)
         groups.late(site, stop - minutes * 15, link_id, True)
-        groups.run(site, stop - minutes * 36, stop - minutes * 15, link_id)
+        groups.run(site, stop - minutes * 20, stop - minutes * 15, link_id)
         groups.late(site, stop - minutes * 10, link_id, False)
         lists.run(site, lambda day: stop - minutes * 6)
         awards(site, stop - minutes * 12)  # at most 80% of the time; the rest goes to tender details

@@ -1,19 +1,17 @@
-"""Awards of tenders that are split into groups. Etimad's plain results page shows one group of them, or "not announced yet".
-Its page for a group does not give the group asked for: each request gives the result of any one of the tender's groups, and the
-same address gives the same page for a minute (tested 2027-01-02). So a split tender is drawn from, each time with a new address,
-until every group has shown a result of its own; or, when some groups look the same (no result yet), until so many draws brought
-nothing new that a group left out is very unlikely. Only then are the values kept; until then only the winners' names.
-A group's result is known by its list of bidders with their offers, and its winners.
+"""Awards of tenders that are split into groups. Etimad's plain results page says "not announced yet" for them; each group has
+a page of its own. But Etimad's servers keep a tender's page for some minutes without regard to the group: whoever asks next, for any
+group, gets the page that was asked for first (tested 2027-01-02). So only the first request after a pause gives the group asked for.
+Here one page of each tender is read at a time, at least WAIT apart, going round all tenders. Values are kept when every group was
+read and all results differ; groups whose results look the same (two without a result, say) are read until two readings in a row agree.
+Until then only the winners' names are kept.
 Reads the ids in unsure.json (awarded, and the plain page gave no winner) -> store/awards/groups.jsonl, one line a look:
 [id, [[winner, value], ...], number of groups], [] = no winner seen; when that was not reached:
-[id, null, number of groups, [names of all winners seen]]. A tender not split (one group, "Default") without a winner:
-[id, [], 1, its state on the details page], which tells the cancelled ones.
-store/awards/draws.jsonl, the last line of a tender counts: [id, number of groups, [[times seen, result, [[winner, value], ...]], ...], done, day]."""
+[id, null, number of groups, [names of all winners seen]]. Without a winner: [id, [], number of groups, its state].
+store/awards/reads.jsonl: [id, [ids of its groups], group read or "", result, [[winner, value], ...], time]; "-" = no result shown."""
 import glob
 import gzip
 import hashlib
 import json
-import math
 import os
 import re
 import time
@@ -25,8 +23,8 @@ from bs4 import BeautifulSoup
 from parse import parse_awards
 
 OUT = "store/awards/groups.jsonl"
-DRAWS = "store/awards/draws.jsonl"
-AT_ONCE = 45  # draws from one tender in one look; the next look goes on from there
+READS = "store/awards/reads.jsonl"
+WAIT = 45 * 60  # seconds between two requests for one tender
 RESULTS = "/Tender/GetAwardingResultsForVisitorViewComponenet?tenderIdStr="
 LOOKS = 3  # looks at a tender before its answer without a winner is left as it is
 AGAIN = 2  # looks without any winner, in different rounds, before the page says "not published"
@@ -55,7 +53,7 @@ def looks():
             SIZE[r[0]] = r[2]
             LAST[r[0]] = r[4] if len(r) > 4 else "2026-12-31"
             if r[1] is None:
-                names[r[0]] = r[3]
+                names[r[0]] = sorted({*names.get(r[0], []), *r[3]})
             elif len(r) > 3 and r[3]:
                 state[r[0]] = r[3]
                 out[r[0]] = [[]] * AGAIN  # the plain page was empty on the Mac and again here
@@ -73,8 +71,8 @@ def short(tid):
     return len(tid.replace("*@@**", "+")) < 24
 
 
-def read(site, tid, link_id, day=None):
-    """(winners, number of groups) or (None, number of groups, names) when the values are not sure, or None when a page did not come."""
+def read(site, tid, link_id):
+    """(winners, number of groups), (None, number of groups, []) for a split one, or None when a page did not come."""
     q = quote(link_id(tid), safe="")
     if short(tid):  # its plain page was asked for with a broken id before, so it most likely has the winners
         page = site.get(RESULTS + q)
@@ -92,79 +90,135 @@ def read(site, tid, link_id, day=None):
         page = site.get("/Tender/DetailsForVisitor?STenderId=" + q)
         m = re.search(r"حالة المنافسة\s+(.+?)\s+(?:مدة العقد|هل التأمين)", " ".join(BeautifulSoup(page or "", "html.parser").get_text(" ").split()))
         return ([], len(ids), m[1]) if m else None
-    return draw(site, tid, q, ids, day)
+    note(tid, ids, "", "", [], 0)
+    return None, len(ids), []
 
 
-def drawn():
-    """id -> its last line in draws*.jsonl (readings made outside of the job are in files of their own, so the two never conflict)"""
-    lines = [json.loads(x) for p in sorted(glob.glob(DRAWS.replace(".jsonl", "*.jsonl"))) for x in open(p, encoding="utf-8")]
-    return {r[0]: r for r in sorted(lines, key=lambda r: (r[3], r[4]))}
+def note(tid, ids, group, key, won, when):
+    with open(READS, "a", encoding="utf-8") as f:
+        f.write(json.dumps([tid, ids, group, key, won, int(when)], ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
-def enough(k, seen):
-    """Every one of the k groups has shown itself, or a group not seen yet is very unlikely."""
-    n = sum(x[0] for x in seen)
-    return len(seen) >= k or bool(seen) and n >= k * math.log(50 * k) and min(x[0] for x in seen) > 1
+def reads():
+    """id -> {ids: its groups, r: {group: [[result, winners], ...]}, last: time of the last request}. The files are reads*.jsonl:
+    readings made outside of the job are in files of their own, so the two never conflict."""
+    lines = [json.loads(x) for p in glob.glob(READS.replace(".jsonl", "*.jsonl")) for x in open(p, encoding="utf-8")]
+    out = {}
+    for tid, ids, group, key, won, when in sorted(lines, key=lambda r: r[5]):
+        x = out.setdefault(tid, {"ids": ids, "r": {}, "last": 0})
+        x["ids"], x["last"] = ids, when
+        if group:
+            x["r"].setdefault(group, []).append([key, won])
+    return out
 
 
-def draw(site, tid, q, ids, day):
-    old = drawn().get(tid)
-    seen = {x[1]: x for x in old[2]} if old and old[1] == len(ids) and not old[3] else {}
-    for i in range(AT_ONCE):
-        if enough(len(ids), list(seen.values())):
-            break
-        page = site.get(RESULTS + q + f"&groupId={ids[i % len(ids)]}&_={int(time.time() * 1000)}")
-        if page is None or "<table" not in page and "card-body" not in page:
-            break
-        rows = sorted([a["supplier"], str(a["offer_value"]), str(a["awarded_value"]), a["is_winner"]] for a in parse_awards(page))
-        key = hashlib.md5(json.dumps(rows).encode()).hexdigest()[:10] if rows else "-"
-        seen.setdefault(key, [0, key, winners(page)])[0] += 1
-    seen = list(seen.values())
-    if not seen:
-        return None
-    done = enough(len(ids), seen)
-    with open(DRAWS, "a", encoding="utf-8") as f:
-        f.write(json.dumps([tid, len(ids), seen, int(done), day], ensure_ascii=False, separators=(",", ":")) + "\n")
-    won = [w for x in sorted(seen, key=lambda x: x[1]) for w in x[2]]
-    if not won or done and all(w[1] is not None for w in won):
-        return (won, len(ids)) if won or done else None
-    return None, len(ids), sorted({w[0] for w in won})
+def missing(x):
+    """The groups of a tender still to be read; none = its results are sure."""
+    left = [g for g in x["ids"] if g not in x["r"]]
+    if left:
+        return left
+    last = [x["r"][g][-1][0] for g in x["ids"]]
+    return [g for g, k in zip(x["ids"], last) if last.count(k) > 1 and [r[0] for r in x["r"][g][-2:]] != [k, k]]
+
+
+def results(x):
+    """[[number of the group, [[winner, value], ...]], ...] of the groups with a result, from their last readings"""
+    return [[i, x["r"][g][-1][1]] for i, g in enumerate(x["ids"], 1) if g in x["r"] and x["r"][g][-1][1]]
+
+
+def group(site, tid, x, link_id):
+    """Reads one more group of a split tender. -> line for groups.jsonl, or None when there is nothing to add yet; False = no page."""
+    g = missing(x)[0]
+    page = site.get(RESULTS + quote(link_id(tid), safe="") + f"&groupId={g}&_={int(time.time() * 1000)}")
+    if page is None or "<table" not in page and "card-body" not in page:
+        return False
+    rows = sorted([a["supplier"], str(a["offer_value"]), str(a["awarded_value"]), a["is_winner"]] for a in parse_awards(page))
+    key, won = hashlib.md5(json.dumps(rows).encode()).hexdigest()[:10] if rows else "-", winners(page)
+    note(tid, x["ids"], g, key, won, time.time())
+    before = results(x)
+    x["r"].setdefault(g, []).append([key, won])
+    x["last"] = time.time()
+    now = results(x)
+    if not missing(x):
+        all_ = [w for _, l in now for w in l]
+        if all(w[1] is not None for w in all_):
+            return [tid, all_, len(x["ids"]), None if all_ else "مقسمة إلى مجموعات، وما أُعلنت نتيجة أي منها"]
+    return [tid, None, len(x["ids"]), sorted({w[0] for _, l in now for w in l})] if now != before else None
+
+
+def years():
+    """id -> year published"""
+    out = {}
+    for f in sorted(glob.glob("store/list/*.jsonl.gz")):
+        for line in gzip.open(f, "rt", encoding="utf-8"):
+            r = json.loads(line)
+            out[r[0]] = (r[5] or "0")[:4]
+    return out
 
 
 def run(site, stop, stop_quick, link_id):
-    """The quick ones until stop_quick, the others until stop (earlier)."""
+    """New tenders first (the quick ones until stop_quick, the others until stop, earlier), then one group each of the split ones."""
     (old, _, state), start, now = looks(), time.time(), datetime.now(timezone.utc) + timedelta(hours=3)
     ids = json.load(open("unsure.json")) if os.path.exists("unsure.json") else []
     ids = list(dict.fromkeys([t for t, r in seen_late().items() if len(r) > 3 and not r[1]] + ids))
     before = f"{now - timedelta(days=14):%Y-%m-%d}"  # no winner published, not cancelled: looked at again after two weeks
-    draws = drawn()
+    split, year = reads(), years()
+    try:  # being read outside of the job right now: two readers would get each other's pages
+        hold = set(json.load(open("store/awards/hold.json")))
+    except OSError:
+        hold = set()
 
     def due(t):
+        if t in hold:
+            return False
         have = settled(old.get(t, []))
-        if have:  # read before the draws were kept, some group with several winners: which belong together is not known
-            return 1 < size(t) != len(have) and t not in draws
-        if size(t) > 1:  # split: drawn from until done; one without any result again after two weeks
-            return t not in draws or not draws[t][3] or LAST[t] < before
+        if size(t) > 1:
+            # before the readings were kept: winners are sure only as many as the groups; anything else is read again
+            return t not in split and len(have or []) != size(t)
+        if have:
+            return False
         if have == []:
             return LAST[t] < before and "لغاء" not in state.get(t, "")
         return len(old.get(t, [])) < LOOKS
 
+    def add(line):
+        with open(OUT, "a", encoding="utf-8") as f:
+            f.write(json.dumps([*line, *[None] * (4 - len(line)), f"{now:%Y-%m-%d}"], ensure_ascii=False, separators=(",", ":")) + "\n")
+
     todo = [t for t in ids if due(t)]
-    # not looked at yet first, and of those the quick ones; then the split ones, few groups first
-    todo.sort(key=lambda t: (t in old, not short(t), size(t) > 9, t in draws, size(t) > 3))
-    n = failed = 0
+    todo.sort(key=lambda t: (t in old, not short(t), -int(year.get(t, 0))))  # not looked at yet first, and of those the quick ones
+    n = failed = pages = 0
     for tid in todo:
-        if time.time() > (stop_quick if short(tid) else stop) or failed >= 5:
+        if time.time() > (stop_quick if short(tid) else stop - (stop - start) / 2) or failed >= 5:
             break
-        got = read(site, tid, link_id, f"{now:%Y-%m-%d}")
+        got = read(site, tid, link_id)
         if got is None:
             failed += 1
             continue
         failed = 0
-        with open(OUT, "a", encoding="utf-8") as f:
-            f.write(json.dumps([tid, *got, *[None] * (3 - len(got)), f"{now:%Y-%m-%d}"], ensure_ascii=False, separators=(",", ":")) + "\n")
         n += 1
-    print("groups:", n, "looked at,", len(todo) - n, "waiting,", round(time.time() - start), "s", flush=True)
+        if got[0] is not None:
+            add([tid, *got])
+        elif not old.get(tid):
+            add([tid, None, got[1], []])
+    split = reads()
+    while time.time() < stop and failed < 5:
+        ready = [t for t, x in split.items() if t not in hold and missing(x) and x["last"] < time.time() - WAIT]
+        if not ready:
+            break
+        # the newest year first, and in it the one nearest to its end
+        tid = min(ready, key=lambda t: (-int(year.get(t, 0)), len(missing(split[t])), split[t]["last"]))
+        line = group(site, tid, split[tid], link_id)
+        if line is False:
+            failed += 1
+            split[tid]["last"] = time.time()
+            continue
+        failed = 0
+        pages += 1
+        if line:
+            add(line)
+    left = [len(missing(x)) for x in split.values() if missing(x)]
+    print("groups:", n, "looked at,", len(todo) - n, "waiting;", pages, "groups read,", len(left), "split tenders open with", sum(left), "groups,", round(time.time() - start), "s", flush=True)
 
 
 LATE = "store/awards/late.jsonl"
